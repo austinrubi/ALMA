@@ -2,12 +2,13 @@ import type { Match, Team } from '../types';
 
 /**
  * Round-robin schedule for exactly 8 teams over 8 weeks.
- * - 7 unique matchups + 1 repeat per team (since 8 weeks > 7 opponents)
- * - Each team hosts exactly 4 times, away exactly 4 times
+ * - Weeks 1–7: full round-robin (each team plays every other team once)
+ * - Week 8 (Playoffs): top 2 teams by standings face off
  * - 3 tables per matchup
  *
  * Uses the "circle method": fix team 0, rotate the rest.
- * 7 rounds cover all unique pairings; round 8 repeats round 1 with home/away flipped.
+ * 7 rounds cover all unique pairings. Week 8 is left as a placeholder
+ * and resolved at finalization time based on standings.
  */
 
 export interface WeekMatchup {
@@ -21,6 +22,7 @@ export interface GeneratedSchedule {
 
 /**
  * Generate a balanced round-robin schedule for 8 teams.
+ * Weeks 1–7: full round-robin. Week 8: playoff placeholder (top 2 TBD).
  */
 export function generateRoundRobin(teamIds: string[]): GeneratedSchedule {
   if (teamIds.length !== 8) {
@@ -54,26 +56,30 @@ export function generateRoundRobin(teamIds: string[]): GeneratedSchedule {
   }
 
   // We now have 7 rounds covering all unique pairings.
-  // Round 8 repeats round 1 with home/away swapped.
-  const repeatRound = rounds[0].map(m => ({ home: m.away, away: m.home }));
-  rounds.push(repeatRound);
+  // Week 8 (Playoffs): placeholder using first two teams.
+  // The actual playoff matchup is determined by standings at the end of week 7.
+  // For preview purposes, use the first two team IDs.
+  const playoffRound: WeekMatchup[] = [
+    { home: teamIds[0], away: teamIds[1] },
+  ];
+  rounds.push(playoffRound);
 
-  // Balance home/away: each team should host 4 and be away 4.
-  // The circle method doesn't guarantee this, so we fix it.
-  return { weeks: balanceHomeAway(rounds, teamIds) };
+  // Balance home/away for weeks 1-7 only (playoff is separate)
+  const regularSeason = balanceHomeAway(rounds.slice(0, 7), teamIds);
+  return { weeks: [...regularSeason, playoffRound] };
 }
 
 /**
- * Adjust home/away assignments so every team hosts exactly 4 times
- * and is away exactly 4 times across 8 weeks.
+ * Adjust home/away assignments to be as balanced as possible.
+ * With 7 weeks, perfect balance isn't possible (3.5 each), so we aim for
+ * each team hosting 3 or 4 times.
  *
- * Strategy: collect all matchups that can be flipped (where the home team
- * has too many homes OR the away team has too few), prioritize by the
- * biggest imbalance, and flip until balanced.
+ * Strategy: flip matchups where the home team has too many homes
+ * until no team hosts more than ceil(weeks/2) times.
  */
 function balanceHomeAway(weeks: WeekMatchup[][], teamIds: string[]): WeekMatchup[][] {
   const result = weeks.map(w => w.map(m => ({ ...m })));
-  const target = weeks.length / 2; // 4
+  const target = Math.ceil(weeks.length / 2); // 4 for 7 weeks
 
   const recount = () => {
     const hc = new Map<string, number>();

@@ -30,15 +30,24 @@ export function WeekStrip({ db, week, onChange }: WeekStripProps) {
             alignItems: 'center',
             gap: 2,
           }}>
-            <Text style={{
-              fontFamily: ALMA_FONTS.ui, fontSize: fs(9),
-              letterSpacing: 2, color: on ? T.inkOnDeep : T.ink,
-              opacity: 0.7,
-            }}>WK</Text>
-            <Text style={{
-              fontFamily: ALMA_FONTS.display, fontSize: fs(16),
-              color: on ? T.inkOnDeep : T.ink,
-            }}>{w}</Text>
+            {w === (db.SEASON.weekCount || 8) ? (
+                <Text style={{
+                  fontFamily: ALMA_FONTS.display, fontSize: fs(10),
+                  letterSpacing: 1.5, color: on ? T.inkOnDeep : T.ink,
+                }}>PLAYOFFS</Text>
+            ) : (
+              <>
+                <Text style={{
+                  fontFamily: ALMA_FONTS.ui, fontSize: fs(9),
+                  letterSpacing: 2, color: on ? T.inkOnDeep : T.ink,
+                  opacity: 0.7,
+                }}>WK</Text>
+                <Text style={{
+                  fontFamily: ALMA_FONTS.display, fontSize: fs(16),
+                  color: on ? T.inkOnDeep : T.ink,
+                }}>{w}</Text>
+              </>
+            )}
           </TouchableOpacity>
         );
       })}

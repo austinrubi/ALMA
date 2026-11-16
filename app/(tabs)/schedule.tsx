@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, ScrollView, Text, TouchableOpacity, TextInput, ActivityIndicator, Animated, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -8,7 +8,8 @@ import { weekPlayDatesLabel, weeklySlots, weekSlotId, slotAvailabilityOf, slotLa
 import { isCaptainOf } from '../../lib/roles';
 import { Header } from '../../components/Header';
 import { WeekStrip } from '../../components/WeekStrip';
-import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Avatar, Icon, Button } from '../../components/ui';
+import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Avatar, Watercolor, Icon, Button } from '../../components/ui';
+import { TappableTeamName } from '../../components/TeamPeekModal';
 
 export default function ScheduleScreen() {
   const T = useTheme();
@@ -18,6 +19,7 @@ export default function ScheduleScreen() {
   const [week, setWeek] = useState(db.SEASON.currentWeek);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [playoffCelebrationDismissed, setPlayoffCelebrationDismissed] = useState(false);
 
   const myTeam = V.team || db.TEAMS[0];
 
@@ -77,29 +79,66 @@ export default function ScheduleScreen() {
     if (free >= 0) seatPlayer(V.uid, m.id, free);
   };
 
+  // Playoffs logic
+  const playoffWeek = db.SEASON.weekCount || 8;
+  const isPlayoffs = week === playoffWeek;
+  const regularMatches = db.MATCHES.filter((m: any) => m.week < playoffWeek);
+  const allRegularScored = regularMatches.length > 0 && regularMatches.every((m: any) => m.status === 'final');
+  const playoffRanked = isPlayoffs ? [...db.TEAMS].sort((a, b) => b.points - a.points) : [];
+  const playoffTop2 = playoffRanked.slice(0, 2);
+  const myTeamInPlayoffs = isPlayoffs && playoffTop2.some(t => t.id === myTeam.id);
+  // Show normal schedule content only for regular weeks, or for playoff teams after all scores are in
+  const showScheduleContent = !isPlayoffs || (allRegularScored && myTeamInPlayoffs && playoffCelebrationDismissed);
+  // For playoff teams, show celebration first, then schedule below it
+  const showPlayoffMatchup = isPlayoffs && allRegularScored && myTeamInPlayoffs;
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: T.appBg }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
       <Header title="Schedule" large />
 
       <View style={{ paddingHorizontal: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <Eyebrow>{`The Season \u00B7 ${db.SEASON.weekCount} weeks`}</Eyebrow>
-          {opp && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{isHome ? 'vs.' : '@'} {opp.shortName}</Text>}
+          <Eyebrow>{`The Season${db.SEASON.startDate && db.SEASON.endDate ? ` \u00B7 ${new Date(db.SEASON.startDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} \u2013 ${new Date(db.SEASON.endDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}`}</Eyebrow>
+          {opp && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{isHome ? 'vs.' : '@'} <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{opp.shortName}</TappableTeamName></Text>}
         </View>
         <View style={{ paddingTop: 10 }}>
           <WeekStrip db={db} week={week} onChange={w => { setWeek(w); setPicked(null); }} />
         </View>
       </View>
 
+      {/* Playoffs week */}
+      {isPlayoffs && (
+        !allRegularScored ? (
+          <View style={{ paddingHorizontal: 18, paddingTop: 18 }}>
+            <Card variant="quiet" style={{ padding: 24, alignItems: 'center' }}>
+              <Icon name="clock" size={28} color={T.inkSoft} />
+              <SerifTitle size={18} italic style={{ marginTop: 12, textAlign: 'center' }}>Playoffs</SerifTitle>
+              <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: T.inkSoft, textAlign: 'center', marginTop: 8, lineHeight: 22 }}>
+                Once all scores from Weeks 1–{playoffWeek - 1} are in, the top two teams in the league will be announced and face off in the championship match.
+              </Text>
+            </Card>
+          </View>
+        ) : (
+          !(myTeamInPlayoffs && playoffCelebrationDismissed) && (
+            <PlayoffCelebration
+              top2={playoffTop2}
+              seasonName={db.SEASON.name}
+              isParticipant={myTeamInPlayoffs}
+              onDismiss={myTeamInPlayoffs ? () => setPlayoffCelebrationDismissed(true) : undefined}
+            />
+          )
+        )
+      )}
+
       {/* Pairing summary */}
-      {!!matches.length && (
+      {showScheduleContent && !!matches.length && (
         <View style={{ paddingHorizontal: 18, paddingTop: 18 }}>
           <Card variant="quiet" style={{ padding: 16 }}>
-            <Eyebrow>{isHome ? 'Home match' : 'Away match'} {`\u00B7 Week ${week}`}{(() => { const dl = weekPlayDatesLabel(db, week); return dl ? ` \u00B7 ${dl}` : ''; })()}</Eyebrow>
+            <Eyebrow>{isHome ? 'Home match' : 'Away match'} {`\u00B7 ${week === (db.SEASON.weekCount || 8) ? 'Playoffs' : `Week ${week}`}`}{(() => { const dl = weekPlayDatesLabel(db, week); return dl ? ` \u00B7 ${dl}` : ''; })()}</Eyebrow>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
               <View>
-                <DisplayCaps size={18}>{myTeam.shortName}</DisplayCaps>
-                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 2 }}>{isHome ? 'vs.' : '@'} {opp?.shortName}</Text>
+                <TappableTeamName db={db} teamId={myTeam.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(18), letterSpacing: 3, textTransform: 'uppercase', color: T.ink }}>{myTeam.shortName}</TappableTeamName>
+                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 2 }}>{isHome ? 'vs.' : '@'} {opp && <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{opp.shortName}</TappableTeamName>}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(22), color: T.ink }}>{myPts} – {oppPts}</Text>
@@ -113,7 +152,7 @@ export default function ScheduleScreen() {
       )}
 
       {/* Away: waiting for home team to propose */}
-      {!!matches.length && !isHome && !matchProposed && (
+      {showScheduleContent && !!matches.length && !isHome && !matchProposed && (
         <View style={{ paddingHorizontal: 18, paddingTop: 12 }}>
           <Card variant="quiet" style={{ padding: 14, flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
             <Icon name="clock" size={18} color={T.inkSoft} />
@@ -125,12 +164,53 @@ export default function ScheduleScreen() {
       )}
 
       {/* Away captain: select players for this week */}
-      {!!matches.length && !isHome && isCaptain && (
+      {showScheduleContent && !!matches.length && !isHome && isCaptain && (
         <AwayRosterInline db={db} myTeam={myTeam} week={week} app={app} matches={matches} />
       )}
 
+      {/* Away captain: substitutes (Bob / Majigan) — captain can seat these directly */}
+      {showScheduleContent && !!matches.length && !isHome && isCaptain && awayCanSeat && (() => {
+        const subItems = SUBS.filter((uid: string) => !seatOf[uid]);
+        if (!subItems.length && !picked) return null;
+        return (
+          <View style={{ paddingHorizontal: 18, paddingTop: 12 }}>
+            <Eyebrow>Substitutes</Eyebrow>
+            <Card variant="quiet" style={{ marginTop: 8, padding: 12 }}>
+              {subItems.length ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {subItems.map((uid: string) => {
+                    const p = db.PEOPLE[uid];
+                    if (!p) return null;
+                    const on = picked === uid;
+                    return (
+                      <TouchableOpacity key={uid} onPress={() => setPicked(on ? null : uid)} activeOpacity={0.7}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center', gap: 8,
+                          paddingVertical: 7, paddingHorizontal: 10, paddingLeft: 7, borderRadius: 999,
+                          backgroundColor: on ? T.brand : T.surface,
+                          borderWidth: 1, borderColor: on ? T.brand : T.border,
+                        }}>
+                        <Avatar initials={p.initials} tile={p.tile} size={26} tint={p.tint} />
+                        <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(13.5), color: on ? T.inkOnDeep : T.ink }}>
+                          {p.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(14), color: T.inkSoft, padding: 6 }}>All substitutes are seated.</Text>
+              )}
+              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
+                {picked ? 'Now tap an open seat below.' : 'Use The Majigan for a guest, or Bob for an empty seat.'}
+              </Text>
+            </Card>
+          </View>
+        );
+      })()}
+
       {/* HOME captain bench — pick a player, then tap a seat to place them */}
-      {!!matches.length && isHome && isCaptain && (() => {
+      {showScheduleContent && !!matches.length && isHome && isCaptain && (() => {
         if (!bench.length && !picked) return null;
         return (
           <View style={{ paddingHorizontal: 18, paddingTop: 16 }}>
@@ -200,7 +280,7 @@ export default function ScheduleScreen() {
                 );
               })()}
               <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
-                {picked ? 'Now tap an open seat below.' : 'Tap a player, then tap an open seat. The number shows matches played.'}
+{picked ? 'Now tap an open seat below. The number on each player shows how many matches they\'ve played so far.' : 'Tap a player, then tap an open seat. The number on each player shows how many matches they\'ve played so far.'}
               </Text>
             </Card>
           </View>
@@ -208,7 +288,7 @@ export default function ScheduleScreen() {
       })()}
 
       {/* Match cards with inline seating */}
-      <View style={{ paddingHorizontal: 18, paddingTop: 18, gap: 10 }}>
+      {showScheduleContent && <View style={{ paddingHorizontal: 18, paddingTop: 18, gap: 10 }}>
         {!matches.length && (
           <Card variant="quiet" style={{ padding: 24, alignItems: 'center' }}>
             <SerifTitle size={16} italic color={T.inkSoft}>No fixtures posted for Week {week}.</SerifTitle>
@@ -260,13 +340,14 @@ export default function ScheduleScreen() {
               <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 8 }}>
                 {/* My side */}
                 <View>
-                  <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 2, textTransform: 'uppercase', color: T.ink, marginBottom: 4 }}>{myTeam.shortName}</Text>
+                  <TappableTeamName db={db} teamId={myTeam.id} style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 2, textTransform: 'uppercase', color: T.ink, marginBottom: 4 }}>{myTeam.shortName}</TappableTeamName>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     {mySeats.map((uid, i) => {
                       const p = uid ? db.PEOPLE[uid] : null;
                       const isMe = uid === V.uid;
-                      // Only home captain can tap to seat a picked player
-                      const canTap = !locked && isHome && isCaptain && picked && !p;
+                      // Home captain can seat any picked player; away captain can seat subs (Bob/Majigan)
+                      const pickedIsSub = picked && SUBS.includes(picked);
+                      const canTap = !locked && isCaptain && picked && !p && (isHome || pickedIsSub);
                       return (
                         <TouchableOpacity key={i} activeOpacity={0.7}
                           onPress={() => {
@@ -285,7 +366,7 @@ export default function ScheduleScreen() {
                             <>
                               <Avatar initials={p.initials} tile={p.tile} size={28} tint={p.tint} />
                               <View style={{ flex: 1 }}>
-                                <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(12.5), color: T.ink }}>{p.name.split(' ')[0]}</Text>
+                                <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(12.5), color: T.ink }}>{p.sub ? p.name : p.name.split(' ')[0]}</Text>
                                 {isMe && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), color: T.brand, letterSpacing: 1 }}>YOU</Text>}
                               </View>
                               {!locked && (isCaptain || isMe) && awayCanSeat && (
@@ -325,7 +406,7 @@ export default function ScheduleScreen() {
                           {p ? (
                             <>
                               <Avatar initials={p.initials} tile={p.tile} size={28} tint={p.tint} />
-                              <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(12.5), color: T.ink }}>{p.name.split(' ')[0]}</Text>
+                              <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(12.5), color: T.ink }}>{p.sub ? p.name : p.name.split(' ')[0]}</Text>
                             </>
                           ) : (
                             <View style={{ flex: 1, alignItems: 'center', paddingVertical: 6 }}>
@@ -353,7 +434,21 @@ export default function ScheduleScreen() {
             </Card>
           );
         })}
-      </View>
+      </View>}
+
+      {/* Info note */}
+      {showScheduleContent && !!matches.length && (
+        <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8 }}>
+          <Card variant="quiet" style={{ padding: 14, flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+            <Icon name="info" size={18} color={T.inkSoft} />
+            <Text style={{ flex: 1, fontFamily: ALMA_FONTS.serif, fontSize: fs(13.5), color: T.inkSoft, lineHeight: 20 }}>
+              {isHome
+                ? <>Home match against <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, color: T.ink }}>{opp?.shortName}</Text>, two players from each team. As the home team, your captain creates pairs. Pairs propose the matches.</>
+                : <>Away match against <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, color: T.ink }}>{opp?.shortName}</Text>, two players per team. Your captain selects who's playing. Tap 'Take a Seat' at the table you would like to join.</>}
+            </Text>
+          </Card>
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -469,8 +564,8 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
                                 borderWidth: isSelected || isPlayDay ? 2 : 1, borderColor: isSelected ? T.brand : isPlayDay ? T.accent : T.border,
                               }}>
                               <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 1, color: isSelected ? T.inkOnDeep : isPlayDay ? T.accent : T.inkSoft }}>{dayName}</Text>
-                              <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(15), color: isSelected ? T.inkOnDeep : T.ink, marginTop: 2 }}>{monthName}</Text>
-                              <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(15), color: isSelected ? T.inkOnDeep : T.ink }}>{dayNum}</Text>
+                              <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(16), color: isSelected ? T.inkOnDeep : T.ink, marginTop: 2 }}>{dayNum}</Text>
+                              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), color: isSelected ? T.inkOnDeep : T.inkSoft, marginTop: 1 }}>{d.getMonth() + 1}/{dayNum}</Text>
                               {isPlayDay && !isSelected && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: T.accent, marginTop: 3 }} />}
                             </TouchableOpacity>
                           );
@@ -684,6 +779,172 @@ function AwayRosterInline({ db, myTeam, week, app, matches }: { db: any; myTeam:
           {selected.length}/6 selected{lockedPlayers.size > 0 ? ` · ${lockedPlayers.size} locked (score logged)` : ''}
         </Text>
       </Card>
+    </View>
+  );
+}
+
+const FINALE_BG = '#1B3A5C';
+const { width: SCREEN_W } = Dimensions.get('window');
+
+function PlayoffCelebration({ top2, seasonName, isParticipant, onDismiss }: { top2: any[]; seasonName: string; isParticipant?: boolean; onDismiss?: () => void }) {
+  const T = useTheme();
+  const fadeIn = useRef(new Animated.Value(0)).current;
+  const dropY = useRef(new Animated.Value(-24)).current;
+  const dropScale = useRef(new Animated.Value(0.86)).current;
+  const riseY = useRef(new Animated.Value(20)).current;
+
+  useEffect(() => {
+    fadeIn.setValue(0); dropY.setValue(-24); dropScale.setValue(0.86); riseY.setValue(20);
+    Animated.parallel([
+      Animated.timing(fadeIn, { toValue: 1, duration: 800, useNativeDriver: true }),
+      Animated.spring(dropY, { toValue: 0, tension: 40, friction: 8, useNativeDriver: true, delay: 300 }),
+      Animated.spring(dropScale, { toValue: 1, tension: 40, friction: 8, useNativeDriver: true, delay: 300 }),
+      Animated.timing(riseY, { toValue: 0, duration: 700, delay: 1000, useNativeDriver: true }),
+    ]).start();
+  }, []);
+
+  return (
+    <View style={{ marginHorizontal: 18, marginTop: 18, borderRadius: 20, overflow: 'hidden', backgroundColor: FINALE_BG, position: 'relative' }}>
+      <PlayoffConfetti />
+      <View style={{ padding: 28, alignItems: 'center' }}>
+        {/* Trophy */}
+        <Animated.View style={{
+          width: 86, height: 86, borderRadius: 999,
+          backgroundColor: 'rgba(183,151,104,0.20)', borderWidth: 1, borderColor: 'rgba(183,151,104,0.75)',
+          alignItems: 'center', justifyContent: 'center',
+          transform: [{ translateY: dropY }, { scale: dropScale }],
+          opacity: fadeIn,
+        }}>
+          <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(34), color: '#E8CFA4' }}>❖</Text>
+        </Animated.View>
+
+        {/* Title */}
+        <Animated.View style={{ opacity: fadeIn, marginTop: 16 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(239,234,217,0.7)', textAlign: 'center' }}>
+            {seasonName} · Championship
+          </Text>
+        </Animated.View>
+
+        <Animated.View style={{ transform: [{ translateY: dropY }, { scale: dropScale }], opacity: fadeIn, marginTop: 8 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(20), letterSpacing: 3, textTransform: 'uppercase', color: '#EFEAD9', textAlign: 'center' }}>
+            PLAYOFFS
+          </Text>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, marginTop: 6 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(15), color: 'rgba(239,234,217,0.75)', textAlign: 'center', lineHeight: 22 }}>
+            The top two teams battle it out!
+          </Text>
+        </Animated.View>
+
+        {/* Matchup */}
+        <Animated.View style={{ opacity: fadeIn, transform: [{ translateY: riseY }], marginTop: 22 }}>
+          <View style={{
+            borderRadius: 14, overflow: 'hidden',
+            backgroundColor: 'rgba(239,234,217,0.08)', borderWidth: 1, borderColor: 'rgba(239,234,217,0.20)',
+            paddingVertical: 18, paddingHorizontal: 20,
+          }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+              <View style={{ alignItems: 'center', flex: 1 }}>
+                <View style={{
+                  width: 48, height: 48, borderRadius: 999,
+                  backgroundColor: 'rgba(183,151,104,0.16)', borderWidth: 1, borderColor: 'rgba(183,151,104,0.5)',
+                  alignItems: 'center', justifyContent: 'center',
+                }}>
+                  <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(16), color: '#E8CFA4' }}>1</Text>
+                </View>
+                <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(18), color: '#EFEAD9', textAlign: 'center', marginTop: 8 }}>
+                  {top2[0]?.shortName}
+                </Text>
+                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), color: 'rgba(239,234,217,0.5)', letterSpacing: 1.5, textTransform: 'uppercase', marginTop: 4 }}>#1 seed</Text>
+                <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: '#E8CFA4', marginTop: 4 }}>
+                  {top2[0]?.points?.toLocaleString()} pts
+                </Text>
+              </View>
+
+              <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(20), color: 'rgba(239,234,217,0.5)' }}>vs.</Text>
+
+              <View style={{ alignItems: 'center', flex: 1 }}>
+                <View style={{
+                  width: 48, height: 48, borderRadius: 999,
+                  backgroundColor: 'rgba(141,168,154,0.16)', borderWidth: 1, borderColor: 'rgba(141,168,154,0.5)',
+                  alignItems: 'center', justifyContent: 'center',
+                }}>
+                  <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(16), color: '#8DA89A' }}>2</Text>
+                </View>
+                <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(18), color: '#EFEAD9', textAlign: 'center', marginTop: 8 }}>
+                  {top2[1]?.shortName}
+                </Text>
+                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), color: 'rgba(239,234,217,0.5)', letterSpacing: 1.5, textTransform: 'uppercase', marginTop: 4 }}>#2 seed</Text>
+                <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: '#8DA89A', marginTop: 4 }}>
+                  {top2[1]?.points?.toLocaleString()} pts
+                </Text>
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, marginTop: 18, alignItems: 'center' }}>
+          <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: 'rgba(239,234,217,0.65)', textAlign: 'center', lineHeight: 21 }}>
+            {isParticipant
+              ? 'You made it to the championship! The #1 seed hosts.'
+              : 'Congratulations to both teams on an incredible season. Good luck in the final!'}
+          </Text>
+          {onDismiss && (
+            <TouchableOpacity onPress={onDismiss} style={{
+              marginTop: 16, backgroundColor: 'rgba(239,234,217,0.15)', borderWidth: 1,
+              borderColor: 'rgba(239,234,217,0.35)', borderRadius: 999,
+              paddingVertical: 10, paddingHorizontal: 24,
+            }}>
+              <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: '#EFEAD9' }}>
+                View playoff match
+              </Text>
+            </TouchableOpacity>
+          )}
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+function PlayoffConfetti() {
+  const COLORS = ['#E8CFA4', '#B79768', '#8DA89A', '#D9A793', '#EFEAD9', '#CFE1E4'];
+  const pieces = useRef(
+    Array.from({ length: 30 }, (_, i) => ({
+      x: new Animated.Value(Math.random() * SCREEN_W),
+      y: new Animated.Value(-20 - Math.random() * 200),
+      rotate: new Animated.Value(0),
+      color: COLORS[i % COLORS.length],
+      size: 4 + Math.random() * 5,
+      duration: 3000 + Math.random() * 4000,
+    }))
+  ).current;
+
+  useEffect(() => {
+    pieces.forEach(p => {
+      Animated.loop(
+        Animated.parallel([
+          Animated.timing(p.y, { toValue: 500, duration: p.duration, useNativeDriver: true }),
+          Animated.timing(p.rotate, { toValue: 1, duration: p.duration, useNativeDriver: true }),
+        ])
+      ).start();
+    });
+  }, []);
+
+  return (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 3 }} pointerEvents="none">
+      {pieces.map((p, i) => (
+        <Animated.View key={i} style={{
+          position: 'absolute', width: p.size, height: p.size * 1.6,
+          backgroundColor: p.color, borderRadius: 1,
+          transform: [
+            { translateX: p.x },
+            { translateY: p.y },
+            { rotate: p.rotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${360 + Math.random() * 360}deg`] }) },
+          ],
+          opacity: 0.85,
+        }} />
+      ))}
     </View>
   );
 }

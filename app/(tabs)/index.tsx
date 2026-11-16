@@ -7,6 +7,7 @@ import { useApp } from '../../lib/AppContext';
 import { viewerOf, teamOf, isCaptainOf } from '../../lib/roles';
 import { Header } from '../../components/Header';
 import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Watercolor, Icon, Button } from '../../components/ui';
+import { TappableTeamName } from '../../components/TeamPeekModal';
 
 export default function HomeScreen() {
   const T = useTheme();
@@ -34,7 +35,8 @@ export default function HomeScreen() {
   const oppPair = myMatch ? (myMatch.seats[sideOf(myMatch) === 'home' ? 'away' : 'home'] || []).filter(Boolean) : [];
   const partner = myMatch ? (myMatch.seats[sideOf(myMatch)] || []).filter(u => u && u !== V.uid) : [];
 
-  const toLog = weekMatches.find(m => m.status !== 'final' && (m.seats.home || []).includes(V.uid) && m.home === myTeam.id);
+  const toLog = weekMatches.find(m => m.status !== 'final' && (m.seats.home || []).includes(V.uid) && m.home === myTeam.id
+    && (m.seats.home || []).filter(Boolean).length >= 2 && (m.seats.away || []).filter(Boolean).length >= 2);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: T.appBg }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
@@ -63,9 +65,9 @@ export default function HomeScreen() {
               </View>
 
               <View style={{ marginTop: 28 }}>
-                <DisplayCaps size={34} color={T.inkOnDeep}>{myTeam.shortName}</DisplayCaps>
+                <TappableTeamName db={db} teamId={myTeam.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(34), letterSpacing: 3, textTransform: 'uppercase', color: T.inkOnDeep }}>{myTeam.shortName}</TappableTeamName>
                 <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(16), color: 'rgba(239,234,217,0.65)', marginVertical: 6 }}>vs.</Text>
-                <DisplayCaps size={34} color={T.inkOnDeep}>{opp.shortName}</DisplayCaps>
+                <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(34), letterSpacing: 3, textTransform: 'uppercase', color: T.inkOnDeep }}>{opp.shortName}</TappableTeamName>
               </View>
 
               <View style={{ marginTop: 18, gap: 7 }}>
@@ -110,11 +112,11 @@ export default function HomeScreen() {
                 </Chip>
               </View>
               <View style={{ marginTop: 28 }}>
-                <DisplayCaps size={34} color={T.inkOnDeep}>{myTeam.shortName}</DisplayCaps>
+                <TappableTeamName db={db} teamId={myTeam.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(34), letterSpacing: 3, textTransform: 'uppercase', color: T.inkOnDeep }}>{myTeam.shortName}</TappableTeamName>
                 {opp && (
                   <>
                     <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(16), color: 'rgba(239,234,217,0.65)', marginVertical: 6 }}>vs.</Text>
-                    <DisplayCaps size={34} color={T.inkOnDeep}>{opp.shortName}</DisplayCaps>
+                    <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(34), letterSpacing: 3, textTransform: 'uppercase', color: T.inkOnDeep }}>{opp.shortName}</TappableTeamName>
                   </>
                 )}
                 <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(15), color: 'rgba(239,234,217,0.75)', lineHeight: 22, marginTop: 14 }}>

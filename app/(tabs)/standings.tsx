@@ -7,6 +7,7 @@ import { teamOf } from '../../lib/roles';
 import { Header } from '../../components/Header';
 import { SectionLabel } from '../../components/SectionLabel';
 import { Card, Eyebrow, DisplayCaps, Chip, Medal, Watercolor, Icon } from '../../components/ui';
+import { TappableTeamName } from '../../components/TeamPeekModal';
 
 export default function StandingsScreen() {
   const T = useTheme();
@@ -39,10 +40,10 @@ export default function StandingsScreen() {
               const place = i + 1;
               return (
                 <View key={t.id} style={{ flex: 1, alignItems: 'center', order: order.indexOf(i) }}>
-                  <Text style={{
+                  <TappableTeamName db={db} teamId={t.id} style={{
                     fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14),
                     color: T.inkOnDeep, textAlign: 'center', marginBottom: 6, lineHeight: 17,
-                  }}>{t.shortName}</Text>
+                  }}>{t.shortName}</TappableTeamName>
                   <View style={{
                     height: heights[i], width: '100%',
                     backgroundColor: 'rgba(239,234,217,0.10)',
@@ -53,7 +54,7 @@ export default function StandingsScreen() {
                     <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(22), color: T.inkOnDeep }}>
                       {t.points.toLocaleString()}
                     </Text>
-                    <Medal tier={tier}>{place === 1 ? 'Gold' : place === 2 ? 'Silver' : 'Bronze'}</Medal>
+                    {place === 1 && <Medal tier={tier}>1st</Medal>}
                   </View>
                 </View>
               );
@@ -88,7 +89,7 @@ export default function StandingsScreen() {
               }}>
                 <Text style={{ width: 28, fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: T.ink }}>{i + 1}</Text>
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>{t.shortName}</Text>
+                  <TappableTeamName db={db} teamId={t.id} style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>{t.shortName}</TappableTeamName>
                   {isMe && <Chip variant="default"><Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(8), letterSpacing: 1.2, color: T.ink }}>You</Text></Chip>}
                 </View>
                 <Text style={{ width: 64, textAlign: 'right', fontFamily: ALMA_FONTS.display, fontSize: fs(15), color: T.ink }}>{t.points.toLocaleString()}</Text>

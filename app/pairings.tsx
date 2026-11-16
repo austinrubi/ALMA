@@ -103,8 +103,8 @@ export default function PairingsScreen() {
                 <Icon name="info" size={18} color={T.inkSoft} />
                 <Text style={{ flex: 1, fontFamily: ALMA_FONTS.serif, fontSize: fs(13.5), color: T.inkSoft, lineHeight: 20 }}>
                   {iHost
-                    ? <>Three tables vs. <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, color: T.ink }}>{opp?.shortName}</Text>, two players a side. As the home team, your captain places players at each table.</>
-                    : <>Three tables @ <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, color: T.ink }}>{opp?.shortName}</Text>, two players a side. Your captain selects who's playing, then you choose your table.</>}
+                    ? <>Home match against <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, color: T.ink }}>{opp?.shortName}</Text>, two players from each team. As the home team, your captain creates pairs. Pairs propose the matches.</>
+                    : <>Away match against <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, color: T.ink }}>{opp?.shortName}</Text>, two players per team. Your captain selects who's playing. Click 'Take a Seat' at the table you would like to join.</>}
                 </Text>
               </Card>
             </View>
@@ -215,7 +215,7 @@ export default function PairingsScreen() {
                           );
                         })()}
                         <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
-                          {picked ? 'Now tap an open seat below.' : iHost ? 'Tap a player to seat her yourself.' : 'Use The Majigan for a guest player.'}
+                          {picked ? 'Now tap an open seat below.' : iHost ? 'Tap a player to seat her yourself.' : 'Use The Majigan for a guest, or Bob for an empty seat.'}
                         </Text>
                       </>
                     ) : (

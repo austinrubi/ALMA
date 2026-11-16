@@ -9,6 +9,7 @@ import { slotAvailabilityOf, weeklySlots, weekSlotId, slotLabel, fmtTime12 } fro
 import { SectionLabel } from '../../components/SectionLabel';
 import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Avatar, Watercolor, Icon, Button } from '../../components/ui';
 import { ContactRow } from '../../components/ContactRow';
+import { TappableTeamName } from '../../components/TeamPeekModal';
 
 export default function MatchDetailScreen() {
   const T = useTheme();
@@ -32,7 +33,8 @@ export default function MatchDetailScreen() {
   const final = match.status === 'final';
   const iAmHostPair = (match.seats.home || []).includes(V.uid);
   const iAmHostCaptain = isCaptainOf(home, V.uid);
-  const canLog = !final && (iAmHostPair || iAmHostCaptain);
+  const allSeated = (match.seats.home || []).filter(Boolean).length >= 2 && (match.seats.away || []).filter(Boolean).length >= 2;
+  const canLog = !final && allSeated && (iAmHostPair || iAmHostCaptain);
   const canOverride = final && iAmHostCaptain;
   const hostCaptainNames = captainIdsOf(home).map(cid => db.PEOPLE[cid]?.name?.split(' ')[0]).join(' or ');
 
@@ -56,9 +58,9 @@ export default function MatchDetailScreen() {
         </View>
 
         <View style={{ marginTop: 14, position: 'relative', gap: 4 }}>
-          <DisplayCaps size={30} color={T.inkOnDeep}>{home.shortName}</DisplayCaps>
+          <TappableTeamName db={db} teamId={home.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(30), letterSpacing: 3, textTransform: 'uppercase', color: T.inkOnDeep }}>{home.shortName}</TappableTeamName>
           <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(18), color: 'rgba(239,234,217,0.7)', paddingVertical: 2 }}>vs.</Text>
-          <DisplayCaps size={30} color={T.inkOnDeep}>{away.shortName}</DisplayCaps>
+          <TappableTeamName db={db} teamId={away.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(30), letterSpacing: 3, textTransform: 'uppercase', color: T.inkOnDeep }}>{away.shortName}</TappableTeamName>
         </View>
 
         {/* Match plan */}
@@ -136,7 +138,9 @@ export default function MatchDetailScreen() {
           {!final && (
             <View>
               <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(15), color: T.inkSoft, lineHeight: 22 }}>
-                {canLog
+                {!allSeated
+                  ? 'All four seats must be filled before the score can be logged. Use The Majigan for a guest or Bob for an empty seat.'
+                  : canLog
                   ? `Once you've played, log both scores (1\u2013999). They lock the moment you submit \u2014 only ${hostCaptainNames} can change them after that.`
                   : `The ${home.shortName} pair logs this table's score after play. It locks on submission.`}
               </Text>
