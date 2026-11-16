@@ -70,18 +70,26 @@ const DOCUMENTS: Document[] = [
 ];
 
 const FAQS: FAQ[] = [
-  { id: 'f1', cat: 'Account',    q: 'How do I reset my password?',
-    a: "From the sign-in screen, tap \"Forgot password\" and we'll send a link to your registered email." },
-  { id: 'f2', cat: 'Teams',      q: 'Can I be on more than one team in a season?',
-    a: "No. Each player belongs to one team per eight-week season. After the season closes, you're free to join a different captain's roster the next round." },
-  { id: 'f3', cat: 'Scheduling', q: 'How many matches does my team play each week?',
-    a: 'Three. Each week you face one other team, and both sides split into pairs of two - so there are three tables running.' },
-  { id: 'f9', cat: 'Scoring',    q: 'How does scoring work?',
-    a: "Every match is scored from 1 to 999 points. Your team's score for the week is the sum of all four match scores." },
-  { id: 'f4', cat: 'Scoring',    q: 'A score was entered wrong - what now?',
-    a: "Ask either team's captain. Scores lock as soon as a player submits them, and only a captain can override the entry." },
-  { id: 'f5', cat: 'Payments',   q: 'When are season dues due?',
-    a: "Dues are due by the start of Week 1. Captains can pay for their whole roster; we'll send an itemized receipt to each player." },
+  { id: 'f1', cat: 'Scheduling', q: 'How many matches does my team play each week?',
+    a: 'Each team plays 3 matches per week, with 2 players from each team in each match. Each player may participate in no more than 1 match per week.' },
+  { id: 'f2', cat: 'Scheduling', q: 'When is the match play window for Atlanta?',
+    a: 'In Atlanta, match play takes place on Tuesdays and Fridays between 8:00 AM and 3:00 PM.' },
+  { id: 'f3', cat: 'Scheduling', q: 'When will a match be proposed?',
+    a: 'The HOME TEAM will propose match times at least two weeks in advance. However, we strongly encourage teams to determine pairings and enter proposals at the beginning of the season.' },
+  { id: 'f4', cat: 'Scheduling', q: 'How do we set the day and time of our match?',
+    a: 'HOME TEAM steps:\n1. The captain reviews availability and creates the weekly team pairings.\n2. The captain communicates the pairings so each player knows their partner for the week.\n3. Partners agree on the match day, time, and location.\n4. One partner proposes the match in the ALMA app and enters the day, time, and location.\n\nAWAY TEAM steps for accepting matches:\n1. The captain selects the weekly roster based on player availability.\n2. The captain communicates the roster to the team.\n3. Rostered players check the app for match times proposed by the home team.\n4. Each player selects whichever proposed match works best for their schedule.\n\nNote: Teams can play some or all proposed matches at the same time and location, or use three separate times and locations.' },
+  { id: 'f5', cat: 'Scheduling', q: "What if my team can't make any of the home team's proposed match times?",
+    a: 'If your team cannot fill the slots proposed by the other team, there are five options:\n\n1. Use your one "Mahj-igan" for the season. Invite someone who is not an ALMA member to play for your team that week. Each team gets only one Mahj-igan per season.\n2. Add a player to your roster. Even after using your Mahj-igan, you may add new team members throughout the season.\n3. Contact the other team to ask whether additional times are available or whether they can adjust the proposed times.\n4. Play with three players ("Bob"). If one team can fill only one of its two seats, play continues with Bob. The team with two players receives a +15-point bonus. There is no Charleston under NMJL rules; deal for three players and begin play.\n5. Forfeit the match. The other team is awarded +75 points.' },
+  { id: 'f6', cat: 'Scheduling', q: 'What if one of our opponents is late to a match or cancels on us?',
+    a: 'For a late cancellation, play continues with Bob: deal for three players, do not Charleston, and award the other team +15 points.\n\nA player is considered late if they arrive 15 minutes after the proposed and accepted match start time. Play begins with Bob. When the fourth player arrives, they may join at the start of the next game. If all four players are present by the final round of play, no additional points are awarded for the earlier uneven table.' },
+  { id: 'f7', cat: 'Scoring', q: 'Who logs the score?',
+    a: 'One of the HOME team players MUST enter the score before leaving the table. After submission, only the captain can make changes.' },
+  { id: 'f8', cat: 'Rules', q: 'What rules does ALMA use?',
+    a: '• Match play follows NMJL rules using the standard NMJL card.\n• Another player may call a hand dead in accordance with NMJL rules.\n• Blank tiles are not used during matches.\n• Matches use only 8 jokers and 8 flowers.\n• Each match has 4 games, giving every player the opportunity to be the dealer.' },
+  { id: 'f9', cat: 'Rules', q: 'Can I communicate with my partner?',
+    a: 'Yes, you can talk and have fun with your partner, but you may not communicate anything that could influence a Mahjong decision. This includes words, groans, head shakes, or knowing looks about draws, discards, or your hand.' },
+  { id: 'f10', cat: 'Rules', q: 'What happens if partners do communicate at the table?',
+    a: '• First offense: Friendly warning.\n• Second offense in the same game: Formal warning, with a reminder that further disclosure may result in a dead hand.\n• Third offense in the same game: The player\'s hand may be declared dead.\n\nRepeated violations should be reported to almamahj@gmail.com.' },
 ];
 
 const PAYMENTS_HISTORY: PaymentRecord[] = [
@@ -146,9 +154,11 @@ const SEASON: Season = {
   }),
 };
 
-// Substitutes
-PEOPLE.majigan = { id: 'majigan', name: 'The Majigan', initials: 'MJ', tile: 'joker', sub: true,
+// Substitutes — use fixed UUIDs so they persist to Supabase match_seats
+PEOPLE['00000000-0000-0000-0000-000000000001'] = { id: '00000000-0000-0000-0000-000000000001', name: 'The Majigan', initials: 'MJ', tile: 'joker', sub: true,
   note: 'Guest player · not a league member', email: '', phone: '', skill: 'Guest', area: '' };
+PEOPLE['00000000-0000-0000-0000-000000000002'] = { id: '00000000-0000-0000-0000-000000000002', name: 'Bob', initials: 'B', tile: 'blank', sub: true,
+  note: 'Empty seat · three at the table', email: '', phone: '', skill: '-', area: '' };
 
 // Admin account
 PEOPLE.admin1 = { id: 'admin1', name: 'ALMA Admin', initials: 'AA', tile: 'flower', email: 'info@almamahj.com', phone: '', skill: '-',
@@ -224,6 +234,6 @@ export function createInitialDB(): AlmaDB {
     ADMIN_USER,
     CAPTAIN_USER,
     PLAYER_USER,
-    SUBSTITUTES: ['majigan'],
+    SUBSTITUTES: ['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'],
   };
 }

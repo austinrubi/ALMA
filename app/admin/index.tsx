@@ -283,6 +283,7 @@ function TeamButton({ label, sub, isSelected, isHighlighted, onPress, align, T }
 function ScheduleOverview({ db }: { db: any }) {
   const T = useTheme();
   const [expandedWeek, setExpandedWeek] = useState<number | null>(null);
+  const [expandedMatchup, setExpandedMatchup] = useState<string | null>(null);
 
   const teamName = (id: string) => db.TEAMS.find((t: any) => t.id === id)?.shortName || id;
 
@@ -347,49 +348,102 @@ function ScheduleOverview({ db }: { db: any }) {
                 padding: 12, gap: 8,
               }}>
                 {matchups.map((mu, mi) => {
+                  const muKey = `${w}-${mi}`;
+                  const muExpanded = expandedMatchup === muKey;
                   const allFinal = mu.tables.every((t: any) => t.status === 'final');
                   const homeTotal = mu.tables.reduce((s: number, t: any) => s + (t.result?.home || 0), 0);
                   const awayTotal = mu.tables.reduce((s: number, t: any) => s + (t.result?.away || 0), 0);
+                  const seatedCount = mu.tables.reduce((s: number, t: any) => {
+                    const h = (t.seats?.home || []).filter(Boolean).length;
+                    const a = (t.seats?.away || []).filter(Boolean).length;
+                    return s + h + a;
+                  }, 0);
+                  const totalSeats = mu.tables.length * 4;
 
                   return (
-                    <View key={mi} style={{
-                      padding: 10, backgroundColor: T.surfaceAlt, borderRadius: 8, gap: 4,
-                    }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>
-                            {teamName(mu.home)}
-                          </Text>
-                          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 1, color: T.inkMute, textTransform: 'uppercase' }}>Home</Text>
-                        </View>
-                        <View style={{ alignItems: 'center', paddingHorizontal: 10 }}>
-                          {allFinal ? (
-                            <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(16), color: T.ink }}>
-                              {homeTotal} – {awayTotal}
+                    <View key={mi}>
+                      <TouchableOpacity onPress={() => setExpandedMatchup(muExpanded ? null : muKey)} activeOpacity={0.7}
+                        style={{ padding: 10, backgroundColor: T.surfaceAlt, borderRadius: muExpanded ? 0 : 8, borderTopLeftRadius: 8, borderTopRightRadius: 8, gap: 4 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>
+                              {teamName(mu.home)}
                             </Text>
-                          ) : (
-                            <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(12), color: T.inkMute }}>vs.</Text>
-                          )}
+                            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 1, color: T.inkMute, textTransform: 'uppercase' }}>Home</Text>
+                          </View>
+                          <View style={{ alignItems: 'center', paddingHorizontal: 10 }}>
+                            {allFinal ? (
+                              <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(16), color: T.ink }}>
+                                {homeTotal} – {awayTotal}
+                              </Text>
+                            ) : (
+                              <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(12), color: T.inkMute }}>vs.</Text>
+                            )}
+                          </View>
+                          <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                            <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>
+                              {teamName(mu.away)}
+                            </Text>
+                            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 1, color: T.inkMute, textTransform: 'uppercase' }}>Away</Text>
+                          </View>
                         </View>
-                        <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                          <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>
-                            {teamName(mu.away)}
-                          </Text>
-                          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 1, color: T.inkMute, textTransform: 'uppercase' }}>Away</Text>
-                        </View>
-                      </View>
-                      {/* Individual table scores */}
-                      {allFinal && (
-                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
-                          {mu.tables.sort((a: any, b: any) => a.table - b.table).map((t: any) => (
-                            <View key={t.id} style={{
-                              flex: 1, paddingVertical: 4, backgroundColor: T.surface,
-                              borderRadius: 4, alignItems: 'center',
-                            }}>
-                              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), letterSpacing: 1, color: T.inkMute }}>TBL {t.table}</Text>
-                              <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(11), color: T.ink }}>{t.result?.home}–{t.result?.away}</Text>
-                            </View>
-                          ))}
+                        {!muExpanded && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+                            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), color: seatedCount === totalSeats ? T.accent : T.inkMute }}>
+                              {seatedCount}/{totalSeats} seats filled
+                            </Text>
+                            <Icon name="chevronDown" size={12} color={T.inkMute} />
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                      {muExpanded && (
+                        <View style={{ backgroundColor: T.surfaceAlt, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, paddingHorizontal: 10, paddingBottom: 10, gap: 6 }}>
+                          {mu.tables.sort((a: any, b: any) => a.table - b.table).map((t: any) => {
+                            const homeSeats = [0, 1].map(i => (t.seats?.home || [])[i] || null);
+                            const awaySeats = [0, 1].map(i => (t.seats?.away || [])[i] || null);
+                            const seatName = (uid: string | null) => {
+                              if (!uid) return 'Empty';
+                              const p = db.PEOPLE[uid];
+                              return p ? (p.sub ? p.name : p.name.split(' ')[0]) : '?';
+                            };
+                            return (
+                              <View key={t.id} style={{ backgroundColor: T.surface, borderRadius: 6, padding: 8 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                  <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), letterSpacing: 1.2, color: T.inkMute, textTransform: 'uppercase' }}>
+                                    Table {t.table}
+                                  </Text>
+                                  {t.status === 'final' && t.result && (
+                                    <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(11), color: T.ink }}>{t.result.home}–{t.result.away}</Text>
+                                  )}
+                                  {t.status !== 'final' && (
+                                    <Chip variant={homeSeats.every(Boolean) && awaySeats.every(Boolean) ? 'success' : 'warn'}>
+                                      <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), letterSpacing: 1, color: homeSeats.every(Boolean) && awaySeats.every(Boolean) ? '#466357' : '#7E6537' }}>
+                                        {homeSeats.every(Boolean) && awaySeats.every(Boolean) ? 'Full' : 'Open'}
+                                      </Text>
+                                    </Chip>
+                                  )}
+                                </View>
+                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), letterSpacing: 1, color: T.inkMute, textTransform: 'uppercase', marginBottom: 3 }}>{teamName(mu.home)}</Text>
+                                    {homeSeats.map((uid, i) => (
+                                      <Text key={i} style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(12), color: uid ? T.ink : T.inkMute, lineHeight: 18 }}>
+                                        {seatName(uid)}
+                                      </Text>
+                                    ))}
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), letterSpacing: 1, color: T.inkMute, textTransform: 'uppercase', marginBottom: 3 }}>{teamName(mu.away)}</Text>
+                                    {awaySeats.map((uid, i) => (
+                                      <Text key={i} style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(12), color: uid ? T.ink : T.inkMute, lineHeight: 18 }}>
+                                        {seatName(uid)}
+                                      </Text>
+                                    ))}
+                                  </View>
+                                </View>
+                              </View>
+                            );
+                          })}
                         </View>
                       )}
                     </View>
@@ -615,24 +669,6 @@ function SeasonSetup() {
         <ScheduleOverview db={db} />
       )}
 
-      {/* Payments */}
-      <View style={{ marginTop: 22 }}>
-        <SectionLabel>Payments</SectionLabel>
-        <Card style={{ marginTop: 12, padding: 0, overflow: 'hidden' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16 }}>
-            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: T.surfaceTint, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="creditCard" size={17} color={T.ink} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(15), color: T.ink }}>Open the Square dashboard</Text>
-              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 2, lineHeight: 17 }}>
-                Dues, receipts, refunds, and payout reports live in Square.
-              </Text>
-            </View>
-            <Icon name="arrowRight" size={16} color={T.inkSoft} />
-          </View>
-        </Card>
-      </View>
 
     </ScrollView>
   );
@@ -936,6 +972,7 @@ function UsersByTeam() {
   const { db, app } = useApp();
   const teams = db.TEAMS.map(t => ({ id: t.id, name: t.name, shortName: t.shortName, captains: captainIdsOf(t), roster: [...t.roster] }));
   const [confirm, setConfirm] = useState<any>(null);
+  const [selectedPlayer, setSelectedPlayer] = useState<{ uid: string; team: any } | null>(null);
 
   const assigned = new Set(teams.flatMap(t => t.roster));
   const unassigned = Object.values(db.PEOPLE)
@@ -989,7 +1026,7 @@ function UsersByTeam() {
                   {ordered.map((p, pi) => {
                     const isCap = team.captains.includes(p.id);
                     return (
-                      <View key={p.id} style={{
+                      <TouchableOpacity key={p.id} onPress={() => setSelectedPlayer({ uid: p.id, team })} activeOpacity={0.7} style={{
                         flexDirection: 'row', alignItems: 'center', gap: 12,
                         paddingVertical: 11, paddingHorizontal: 14,
                         borderTopWidth: pi ? 1 : 0, borderTopColor: T.border,
@@ -1013,7 +1050,7 @@ function UsersByTeam() {
                           )}
                           <IconBtn name="x" danger onPress={() => setConfirm({ type: 'delete', team, user: p })} />
                         </View>
-                      </View>
+                      </TouchableOpacity>
                     );
                   })}
                 </Card>
@@ -1057,6 +1094,56 @@ function UsersByTeam() {
           </TouchableOpacity>
         </Modal>
       )}
+
+      {/* Player info modal */}
+      {selectedPlayer && (() => {
+        const p = db.PEOPLE[selectedPlayer.uid];
+        if (!p) return null;
+        const team = selectedPlayer.team;
+        const isCap = team.captains.includes(p.id);
+        return (
+          <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedPlayer(null)}>
+            <TouchableOpacity activeOpacity={1} onPress={() => setSelectedPlayer(null)}
+              style={{ flex: 1, backgroundColor: 'rgba(15,34,48,0.55)', justifyContent: 'flex-end' }}>
+              <TouchableOpacity activeOpacity={1} onPress={() => {}} style={{
+                backgroundColor: T.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+                paddingHorizontal: 22, paddingTop: 20, paddingBottom: 40,
+              }}>
+                <View style={{ width: 36, height: 4, borderRadius: 999, backgroundColor: T.borderStrong, alignSelf: 'center', marginBottom: 18 }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                  <Avatar initials={p.initials} tile={p.tile} size={52} tint={p.tint} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(22), color: T.ink }}>{p.name}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      {isCap && <Chip variant="accent"><Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(8), letterSpacing: 1.2, color: '#6E4234' }}>Captain</Text></Chip>}
+                      <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft }}>{team.name}</Text>
+                    </View>
+                  </View>
+                </View>
+                <View style={{ marginTop: 18, gap: 8 }}>
+                  {p.email ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Icon name="mail" size={15} color={T.inkSoft} />
+                      <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(13), color: T.ink }}>{p.email}</Text>
+                    </View>
+                  ) : null}
+                  {p.phone ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Icon name="phone" size={15} color={T.inkSoft} />
+                      <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(13), color: T.ink }}>{p.phone}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={{ marginTop: 20 }}>
+                  <Button variant="secondary" fullWidth onPress={() => setSelectedPlayer(null)}>
+                    <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.ink }}>Close</Text>
+                  </Button>
+                </View>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </Modal>
+        );
+      })()}
     </View>
   );
 }

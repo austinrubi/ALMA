@@ -9,6 +9,7 @@ export default {
     const url = new URL(req.url);
     const status = url.searchParams.get('status') || 'complete';
     const cancelled = status === 'cancelled';
+    const isReset = status === 'reset';
 
     const html = `<!DOCTYPE html>
 <html>
@@ -55,18 +56,20 @@ export default {
 </head>
 <body>
   <div class="card">
-    <div class="icon">${cancelled ? '↩️' : '✓'}</div>
-    <h1>${cancelled ? 'Payment Cancelled' : 'Payment Complete!'}</h1>
-    <p>${cancelled
+    <div class="icon">${isReset ? '🔑' : cancelled ? '↩️' : '✓'}</div>
+    <h1>${isReset ? 'Reset Your Password' : cancelled ? 'Payment Cancelled' : 'Payment Complete!'}</h1>
+    <p>${isReset
+      ? 'Open the ALMA app to enter your new password.'
+      : cancelled
       ? 'No charge was made. You can try again from the app.'
       : 'Your season dues have been received. Head back to the app to get started.'
     }</p>
-    <a class="btn" href="alma://payment-${cancelled ? 'cancel' : 'success'}">Open ALMA App</a>
+    <a class="btn" href="alma://${isReset ? 'reset-password' : cancelled ? 'payment-cancel' : 'payment-success'}">Open ALMA App</a>
     <p class="sub">If the button doesn't work, just switch back to the ALMA app manually.</p>
   </div>
   ${!cancelled ? `<script>
     // Auto-attempt deep link after a short delay
-    setTimeout(function() { window.location.href = 'alma://payment-success'; }, 1500);
+    setTimeout(function() { window.location.href = 'alma://${isReset ? 'reset-password' : 'payment-success'}'; }, 1500);
   </script>` : ''}
 </body>
 </html>`;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, Image, Linking } from 'react-native';
+import { View, ScrollView, Text, TouchableOpacity, Image, Linking, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -48,7 +48,7 @@ export default function SignInScreen() {
   }, []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: T.appBg }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: T.appBg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top }} keyboardShouldPersistTaps="handled">
         <View style={{ flex: 1, position: 'relative', paddingHorizontal: 24 }}>
           <Watercolor corner="tr" size={300} intensity={0.7} />
@@ -190,7 +190,7 @@ export default function SignInScreen() {
               <Button variant="primary" fullWidth disabled={loading || !reset.trim()} onPress={async () => {
                 setLoading(true); setAuthError('');
                 const { error } = await supabase.auth.resetPasswordForEmail(reset.trim(), {
-                  redirectTo: 'alma://reset-password',
+                  redirectTo: `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/payment-redirect?status=reset`,
                 });
                 setLoading(false);
                 if (error) { setAuthError(error.message); return; }
@@ -237,7 +237,7 @@ export default function SignInScreen() {
           )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

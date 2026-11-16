@@ -149,17 +149,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe();
   }, [hydrate]);
 
-  // Re-hydrate when the app comes back to the foreground + poll every 15s while active
+  // Re-hydrate when the app comes back to the foreground + poll every 10s while active
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
 
+    const poll = async () => {
+      if (!sessionRef.current?.user) return;
+      // Refresh the session token to prevent stale auth
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session) {
+          sessionRef.current = data.session;
+        }
+      } catch {}
+      hydrate(sessionRef.current.user.id);
+    };
+
     const startPolling = () => {
       if (!interval) {
-        interval = setInterval(() => {
-          if (sessionRef.current?.user) {
-            hydrate(sessionRef.current.user.id);
-          }
-        }, 15_000);
+        interval = setInterval(poll, 10_000);
       }
     };
 
@@ -172,7 +180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        if (sessionRef.current?.user) hydrate(sessionRef.current.user.id);
+        poll(); // Immediate refresh on foreground
         startPolling();
       } else {
         stopPolling();
@@ -351,9 +359,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ...m, seats: { ...m.seats, [side]: seats } };
         }),
       }));
-      // Supabase write — skip for virtual substitutes (non-UUID IDs like 'majigan', 'bob')
-      const isVirtualSub = seatUid && !(seatUid.includes('-') && seatUid.length >= 36);
-      if (sessionRef.current && !isVirtualSub) {
+      // Supabase write
+      if (sessionRef.current) {
         const match = db.MATCHES.find(m => m.id === matchId);
         if (match) {
           const side = match.home === teamId ? 'home' : 'away';

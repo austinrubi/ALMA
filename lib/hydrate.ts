@@ -62,8 +62,10 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     };
   }
 
-  // Add virtual substitutes
-  PEOPLE['majigan'] = { id: 'majigan', name: 'The Majigan', initials: 'MJ', tile: 'joker', sub: true, note: 'Guest player · not a league member', email: '', phone: '', skill: 'Guest', area: '' };
+  // Add virtual substitutes — these must also exist as profiles in Supabase
+  // with fixed UUIDs so match_seats FK constraints are satisfied.
+  PEOPLE['00000000-0000-0000-0000-000000000001'] = { id: '00000000-0000-0000-0000-000000000001', name: 'The Majigan', initials: 'MJ', tile: 'joker', sub: true, note: 'Guest player · not a league member', email: '', phone: '', skill: 'Guest', area: '' };
+  PEOPLE['00000000-0000-0000-0000-000000000002'] = { id: '00000000-0000-0000-0000-000000000002', name: 'Bob', initials: 'B', tile: 'blank', sub: true, note: 'Empty seat · three at the table', email: '', phone: '', skill: '-', area: '' };
 
   // --- Build TEAMS ---
   // Group team_members by team
@@ -275,7 +277,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     ADMIN_USER: adminUser,
     CAPTAIN_USER: captainUser,
     PLAYER_USER: playerUser,
-    SUBSTITUTES: ['majigan'],
+    SUBSTITUTES: ['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'],
     ROLE: currentRole,
     DUES_PAID: currentProfile?.dues_paid ?? false,
   };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, ScrollView, Text, TextInput, TouchableOpacity, Image, Modal } from 'react-native';
+import { View, ScrollView, Text, TextInput, TouchableOpacity, Image, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -30,7 +30,7 @@ export default function SignUpScreen() {
   const set = (k: string, v: any) => setForm(prev => ({ ...prev, [k]: v }));
 
   return (
-    <View style={{ flex: 1, backgroundColor: T.appBg }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: T.appBg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top }} keyboardShouldPersistTaps="handled">
         {/* Badge */}
         <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 12, position: 'relative', overflow: 'hidden' }}>
@@ -99,7 +99,7 @@ export default function SignUpScreen() {
           )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

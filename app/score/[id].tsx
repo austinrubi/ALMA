@@ -103,35 +103,13 @@ export default function ScoreEntryScreen() {
         </View>
       </View>
 
-      {/* Forfeit */}
-      <View style={{ paddingHorizontal: 18, paddingTop: 24 }}>
-        <SectionLabel>Nobody showed?</SectionLabel>
-        <Card variant="quiet" style={{ marginTop: 12, padding: 14 }}>
-          <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(13.5), color: T.inkSoft, lineHeight: 20 }}>
-            A forfeit gives the pair who turned up {fp} points and the pair who didn't nothing.
-          </Text>
-          <View style={{ gap: 8, marginTop: 12 }}>
-            {([['away', away], ['home', home]] as const).map(([side, team]) => {
-              const on = forfeit === side;
-              return (
-                <Button key={side} variant={on ? 'primary' : 'secondary'} fullWidth
-                  onPress={() => setForfeit(on ? null : side)}>
-                  <Icon name={on ? 'check' : 'flag'} size={15} color={on ? T.inkOnDeep : T.inkSoft} />
-                  <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14.5), color: on ? T.inkOnDeep : T.ink }}>{team.shortName} forfeited</Text>
-                </Button>
-              );
-            })}
-          </View>
-        </Card>
-      </View>
-
-      {/* 3-player match */}
+      {/* Playing with Bob (short-handed) — above Forfeit */}
       {!forfeit && (
         <View style={{ paddingHorizontal: 18, paddingTop: 24 }}>
-          <SectionLabel>Short-handed?</SectionLabel>
+          <SectionLabel>Playing with Bob?</SectionLabel>
           <Card variant="quiet" style={{ marginTop: 12, padding: 14 }}>
             <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(13.5), color: T.inkSoft, lineHeight: 20 }}>
-              If one side only had 1 player while the other had 2, the full side earns a {shb}-point bonus.
+              If one team has only one player (playing with Bob) and the other team has two players, the team with two players receives a +{shb}-point bonus.
             </Text>
             <View style={{ gap: 8, marginTop: 12 }}>
               {([['home', home], ['away', away]] as const).map(([side, team]) => {
@@ -141,7 +119,7 @@ export default function ScoreEntryScreen() {
                     onPress={() => setShortHanded(on ? null : side)}>
                     <Icon name={on ? 'check' : 'users'} size={15} color={on ? T.inkOnDeep : T.inkSoft} />
                     <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14.5), color: on ? T.inkOnDeep : T.ink }}>
-                      {team.shortName} played with only 1
+                      {team.shortName} played with Bob
                     </Text>
                   </Button>
                 );
@@ -150,6 +128,28 @@ export default function ScoreEntryScreen() {
           </Card>
         </View>
       )}
+
+      {/* Forfeit */}
+      <View style={{ paddingHorizontal: 18, paddingTop: 24 }}>
+        <SectionLabel>Forfeit?</SectionLabel>
+        <Card variant="quiet" style={{ marginTop: 12, padding: 14 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(13.5), color: T.inkSoft, lineHeight: 20 }}>
+            If one team forfeits (no one from that team can play), the team with both players receives +{fp} points.
+          </Text>
+          <View style={{ gap: 8, marginTop: 12 }}>
+            {([['away', away], ['home', home]] as const).map(([side, team]) => {
+              const on = forfeit === side;
+              return (
+                <Button key={side} variant={on ? 'primary' : 'secondary'} fullWidth
+                  onPress={() => { setForfeit(on ? null : side); if (!on) setShortHanded(null); }}>
+                  <Icon name={on ? 'check' : 'flag'} size={15} color={on ? T.inkOnDeep : T.inkSoft} />
+                  <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14.5), color: on ? T.inkOnDeep : T.ink }}>{team.shortName} forfeited</Text>
+                </Button>
+              );
+            })}
+          </View>
+        </Card>
+      </View>
 
       {/* Submit */}
       <View style={{ paddingHorizontal: 18, paddingTop: 24, gap: 8 }}>

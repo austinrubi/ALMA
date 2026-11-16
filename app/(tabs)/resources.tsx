@@ -33,7 +33,7 @@ export default function ResourcesScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(17), color: T.ink }}>FAQ</Text>
-              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft, marginTop: 2 }}>Full frequently asked questions</Text>
+              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft, marginTop: 2 }}>Frequently Asked Questions</Text>
             </View>
             <Icon name="chevronRight" size={18} color={T.inkSoft} />
           </Card>
@@ -111,7 +111,7 @@ export default function ResourcesScreen() {
         })}
         <TouchableOpacity onPress={() => Linking.openURL(FAQ_URL)} style={{ alignSelf: 'center', paddingTop: 8 }}>
           <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.brand, textDecorationLine: 'underline' }}>
-            View full FAQ
+            View FAQ
           </Text>
         </TouchableOpacity>
       </View>
