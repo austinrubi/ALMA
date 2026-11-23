@@ -1,18 +1,27 @@
-import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
+// TEMP: guard for Expo Go compatibility
+let Notifications: any = null;
+let Device: any = null;
+try {
+  Notifications = require('expo-notifications');
+  Device = require('expo-device');
+} catch (e) {
+  console.warn('expo-notifications not available (Expo Go)');
+}
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
 
 // Configure how notifications appear when app is in foreground
 try {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-    }),
-  });
+  if (Notifications) {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+  }
 } catch (e) {
   console.warn('Failed to set notification handler:', e);
 }
@@ -22,6 +31,11 @@ try {
  * Returns the Expo push token or null if registration fails.
  */
 export async function registerForPushNotifications(userId: string): Promise<string | null> {
+  if (!Notifications || !Device) {
+    console.warn('Push notifications not available in Expo Go');
+    return null;
+  }
+
   // Push notifications only work on physical devices
   if (!Device.isDevice) {
     console.log('Push notifications require a physical device');

@@ -139,6 +139,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+      // Skip normal sign-in flow during password recovery — let the reset screen handle it
+      if (_event === 'PASSWORD_RECOVERY') {
+        sessionRef.current = s;
+        return;
+      }
       setSession(s);
       sessionRef.current = s;
       if (_event === 'SIGNED_IN' && s?.user) {
@@ -359,23 +364,63 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ...m, seats: { ...m.seats, [side]: seats } };
         }),
       }));
-      // Supabase write
+      // Supabase write + push notification
       if (sessionRef.current) {
         const match = db.MATCHES.find(m => m.id === matchId);
         if (match) {
           const side = match.home === teamId ? 'home' : 'away';
           Q.upsertMatchSeat(matchId, side, seatIdx, seatUid || null).catch(console.error);
+
+          // Notification #1: notify the seated player (only if someone else seated them)
+          if (seatUid && seatUid !== sessionRef.current.user.id) {
+            const oppId = match.home === teamId ? match.away : match.home;
+            const oppTeam = db.TEAMS.find(t => t.id === oppId);
+            const isHome = match.home === teamId;
+            Q.sendSeatNotification(seatUid, match.week, match.table, oppTeam?.shortName || 'TBD', isHome).catch(console.error);
+          }
+
+          // Notification #2: check if all 4 players are now seated + match has details
+          if (seatUid) {
+            const updatedHome = [...(match.seats.home || [])];
+            const updatedAway = [...(match.seats.away || [])];
+            if (side === 'home') updatedHome[seatIdx] = seatUid;
+            else updatedAway[seatIdx] = seatUid;
+            const allSeated = updatedHome.filter(Boolean).length >= 2 && updatedAway.filter(Boolean).length >= 2;
+            if (allSeated && match.plan?.when && match.plan?.where) {
+              const homeOpp = db.TEAMS.find(t => t.id === match.away);
+              const awayOpp = db.TEAMS.find(t => t.id === match.home);
+              const when = (() => { const d = new Date(match.plan.when); return isNaN(d.getTime()) ? match.plan.when : d.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' }); })();
+              Q.sendMatchConfirmedNotification(
+                matchId, match.week, match.table,
+                updatedHome.filter(Boolean) as string[], updatedAway.filter(Boolean) as string[],
+                homeOpp?.shortName || 'TBD', awayOpp?.shortName || 'TBD',
+                when, match.plan.where,
+              ).catch(console.error);
+            }
+          }
         }
       }
     },
 
     setAwayRoster: (week, uids) => {
+      const prevRoster = (db.SEASON.awayRoster || {})[week] || [];
       setDb(prev => ({ ...prev, SEASON: { ...prev.SEASON,
         awayRoster: { ...(prev.SEASON.awayRoster || {}), [week]: uids } } }));
       if (sessionRef.current && db.SEASON.id) {
         const myTeam = db.TEAMS.find(t => t.roster.includes(uid));
         if (myTeam) {
           Q.upsertAwayRoster(myTeam.id, db.SEASON.id, week, uids).catch(console.error);
+
+          // Notification #1b: notify newly added players they've been selected
+          const newlyAdded = uids.filter(u => !prevRoster.includes(u));
+          const weekMatches = db.MATCHES.filter(m => m.week === week && (m.home === myTeam.id || m.away === myTeam.id));
+          const oppId = weekMatches.length ? (weekMatches[0].home === myTeam.id ? weekMatches[0].away : weekMatches[0].home) : null;
+          const oppTeam = oppId ? db.TEAMS.find(t => t.id === oppId) : null;
+          for (const newUid of newlyAdded) {
+            if (newUid !== sessionRef.current!.user.id) {
+              Q.sendRosterSelectionNotification(newUid, week, oppTeam?.shortName || 'TBD').catch(console.error);
+            }
+          }
         }
       }
     },
@@ -510,14 +555,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
 
     setMatchPlan: (matchId, plan) => {
+      const match = db.MATCHES.find(m => m.id === matchId);
+      const hadPlanBefore = !!match?.plan?.when;
+
       setDb(prev => ({
         ...prev,
         MATCHES: prev.MATCHES.map(m => m.id === matchId
           ? { ...m, plan: { ...plan, by: uid, at: new Date().toISOString() } }
           : m),
       }));
-      if (sessionRef.current) {
+      if (sessionRef.current && match) {
         Q.upsertMatchPlan(matchId, plan.when || '', plan.where || '', uid).catch(console.error);
+
+        const fmtWhen = plan.when ? (() => { const d = new Date(plan.when); return isNaN(d.getTime()) ? plan.when : d.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' }); })() : '';
+
+        if (hadPlanBefore) {
+          // Notification #3: match details changed — notify all seated players
+          const allSeated = [...(match.seats.home || []), ...(match.seats.away || [])].filter(Boolean) as string[];
+          const otherSeated = allSeated.filter(u => u !== sessionRef.current!.user.id);
+          if (otherSeated.length && fmtWhen) {
+            const oppId = match.home === (db.TEAMS.find(t => t.roster.includes(uid))?.id) ? match.away : match.home;
+            const oppTeam = db.TEAMS.find(t => t.id === oppId);
+            Q.sendMatchChangedNotification(matchId, otherSeated, oppTeam?.shortName || 'TBD', fmtWhen, plan.where || 'TBD').catch(console.error);
+          }
+        } else if (plan.when) {
+          // Notification #5: new match proposed — notify unseated away roster players
+          const isHome = match.home === (db.TEAMS.find(t => t.roster.includes(uid))?.id);
+          if (isHome) {
+            const awayRoster = (db.SEASON.awayRoster || {})[match.week] || [];
+            const seatedAway = (match.seats.away || []).filter(Boolean) as string[];
+            const homeOpp = db.TEAMS.find(t => t.id === match.home);
+            Q.sendMatchProposedNotification(awayRoster, seatedAway, match.week, homeOpp?.shortName || 'TBD', fmtWhen).catch(console.error);
+          }
+        }
       }
     },
 

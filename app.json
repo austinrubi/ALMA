@@ -30,9 +30,7 @@
       "expo-router",
       "expo-font",
       "expo-status-bar",
-      "expo-asset",
-      "expo-sharing",
-      "expo-notifications"
+      "expo-asset"
     ],
     "extra": {
       "router": {},

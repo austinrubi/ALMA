@@ -152,6 +152,67 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {/* Upcoming matches — next 2 weeks */}
+      {(() => {
+        const upcomingWeeks = [week + 1, week + 2].filter(w => w <= (db.SEASON.weekCount || 8));
+        if (!upcomingWeeks.length) return null;
+        const upcoming = upcomingWeeks.map(w => {
+          const wMatches = db.MATCHES.filter(m => m.week === w && (m.home === myTeam.id || m.away === myTeam.id));
+          if (!wMatches.length) return null;
+          const side = wMatches[0].home === myTeam.id ? 'home' : 'away';
+          const isHome = side === 'home';
+          const oppTeam = db.TEAMS.find(t => t.id === (isHome ? wMatches[0].away : wMatches[0].home));
+          const mySeatedMatch = wMatches.find(m => (m.seats[side] || []).includes(V.uid));
+          const anyProposed = wMatches.find(m => !!m.plan?.when);
+          return { week: w, oppTeam, isHome, mySeatedMatch, anyProposed, matches: wMatches };
+        }).filter(Boolean);
+        if (!upcoming.length) return null;
+        return (
+          <View style={{ paddingHorizontal: 18, paddingTop: 16, gap: 10 }}>
+            <Eyebrow>Coming up</Eyebrow>
+            {upcoming.map(u => {
+              const seated = !!u!.mySeatedMatch;
+              const matchDate = u!.mySeatedMatch?.plan?.when || u!.anyProposed?.plan?.when;
+              return (
+                <Card key={u!.week} onPress={() => router.push('/(tabs)/schedule')} style={{
+                  padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
+                  borderColor: seated ? T.brand : undefined,
+                  borderWidth: seated ? 1 : undefined,
+                }}>
+                  <View style={{
+                    width: 44, height: 50, borderRadius: 10,
+                    backgroundColor: seated ? T.surfaceTint : T.surfaceAlt,
+                    alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), color: T.inkSoft, letterSpacing: 1.2 }}>WEEK</Text>
+                    <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(18), color: T.ink }}>{u!.week}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 1.2, textTransform: 'uppercase', color: T.inkSoft }}>
+                      {u!.isHome ? 'Home' : 'Away'} · {u!.oppTeam ? <TappableTeamName db={db} teamId={u!.oppTeam.id} style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), color: T.inkSoft }}>{u!.oppTeam.shortName}</TappableTeamName> : 'TBD'}
+                    </Text>
+                    <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(15), color: T.ink, marginTop: 2 }}>
+                      {seated
+                        ? `You're at Match ${u!.mySeatedMatch!.table}`
+                        : 'No seat yet'}
+                    </Text>
+                    {matchDate ? (
+                      <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 2 }}>
+                        {(() => { const d = new Date(matchDate); return isNaN(d.getTime()) ? matchDate : d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); })()}
+                      </Text>
+                    ) : (
+                      <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkMute, marginTop: 2 }}>Date not proposed yet</Text>
+                    )}
+                  </View>
+                  {seated && <Chip variant="success"><Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(9), letterSpacing: 1, color: '#466357' }}>Seated</Text></Chip>}
+                  <Icon name="chevronRight" size={16} color={T.inkSoft} />
+                </Card>
+              );
+            })}
+          </View>
+        );
+      })()}
+
       {/* Resources link */}
       <View style={{ paddingHorizontal: 18, paddingTop: 16 }}>
         <Card onPress={() => router.push('/(tabs)/resources')} style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>

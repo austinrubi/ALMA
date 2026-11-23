@@ -353,3 +353,145 @@ export async function upsertMatchResultWithEdit(
     .eq('id', matchId);
   if (matchError) throw matchError;
 }
+
+// ── Push notification helpers ─────────────────────────────
+
+async function sendPushToUser(userId: string, title: string, body: string, data?: Record<string, string>) {
+  const { data: tokens } = await supabase
+    .from('push_tokens')
+    .select('token')
+    .eq('user_id', userId);
+  if (!tokens?.length) return;
+
+  await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(
+      tokens.map(t => ({
+        to: t.token,
+        sound: 'default',
+        title,
+        body,
+        data,
+      }))
+    ),
+  });
+}
+
+async function sendPushToUsers(userIds: string[], title: string, body: string, data?: Record<string, string>) {
+  if (!userIds.length) return;
+  const { data: tokens } = await supabase
+    .from('push_tokens')
+    .select('token')
+    .in('user_id', userIds);
+  if (!tokens?.length) return;
+
+  await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(
+      tokens.map(t => ({
+        to: t.token,
+        sound: 'default',
+        title,
+        body,
+        data,
+      }))
+    ),
+  });
+}
+
+async function getFirstName(userId: string): Promise<string> {
+  const { data } = await supabase.from('profiles').select('name').eq('id', userId).single();
+  return data?.name?.split(' ')[0] || 'Player';
+}
+
+// ── Notification #1: Player selected/seated ──────────────
+
+export async function sendSeatNotification(userId: string, week: number, table: number, oppName: string, isHome: boolean) {
+  const firstName = await getFirstName(userId);
+  if (isHome) {
+    await sendPushToUser(userId,
+      `You're playing Week ${week}! 🀄`,
+      `${firstName}, you're playing Week ${week} — HOME match against the ${oppName}! Talk to your partner about match details and propose in the app!`,
+      { screen: 'schedule' },
+    );
+  } else {
+    await sendPushToUser(userId,
+      `You're playing Week ${week}! 🀄`,
+      `${firstName}, you're playing Week ${week} — AWAY match against the ${oppName}! Check the proposed match times in the app and take your seat.`,
+      { screen: 'schedule' },
+    );
+  }
+}
+
+// ── Notification #1b: Away roster selection ───────────────
+
+export async function sendRosterSelectionNotification(userId: string, week: number, oppName: string) {
+  const firstName = await getFirstName(userId);
+  await sendPushToUser(userId,
+    `You're playing Week ${week}! 🀄`,
+    `${firstName}, you've been selected for Week ${week} — AWAY match against the ${oppName}! Check the proposed match times in the app and take your seat.`,
+    { screen: 'schedule' },
+  );
+}
+
+// ── Notification #2: Match confirmed (all 4 seated + details) ──
+
+export async function sendMatchConfirmedNotification(
+  matchId: string, week: number, table: number,
+  homeSeats: string[], awaySeats: string[],
+  oppNameForHome: string, oppNameForAway: string,
+  when: string, where: string,
+) {
+  const allPlayers = [...homeSeats, ...awaySeats].filter(Boolean);
+  if (allPlayers.length < 4) return;
+
+  for (const uid of allPlayers) {
+    const firstName = await getFirstName(uid);
+    const isHome = homeSeats.includes(uid);
+    const partnerUid = isHome
+      ? homeSeats.find(u => u !== uid)
+      : awaySeats.find(u => u !== uid);
+    const partnerName = partnerUid ? await getFirstName(partnerUid) : 'your partner';
+    const oppName = isHome ? oppNameForHome : oppNameForAway;
+
+    await sendPushToUser(uid,
+      `Match Confirmed! 🀄`,
+      `You're all set! You're playing with ${partnerName} against the ${oppName} on ${when} at ${where}. Tap to view your match.`,
+      { screen: 'match', matchId },
+    );
+  }
+}
+
+// ── Notification #3: Match details changed ───────────────
+
+export async function sendMatchChangedNotification(
+  matchId: string, seatedPlayerIds: string[],
+  oppName: string, when: string, where: string,
+) {
+  if (!seatedPlayerIds.length) return;
+  for (const uid of seatedPlayerIds) {
+    await sendPushToUser(uid,
+      `Match Update!`,
+      `Your match against the ${oppName} has moved to ${where} on ${when}. Tap to view the match.`,
+      { screen: 'match', matchId },
+    );
+  }
+}
+
+// ── Notification #5: Away match proposed ─────────────────
+
+export async function sendMatchProposedNotification(
+  awayRosterIds: string[], seatedAwayIds: string[],
+  week: number, oppName: string, when: string,
+) {
+  // Only notify away roster players who haven't taken a seat yet
+  const unseated = awayRosterIds.filter(uid => !seatedAwayIds.includes(uid));
+  if (!unseated.length) return;
+  await sendPushToUsers(unseated,
+    `Match Proposed! 🀄`,
+    `The ${oppName} have proposed a match for ${when}! Check your schedule and take a seat.`,
+    { screen: 'schedule' },
+  );
+}

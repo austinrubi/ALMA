@@ -169,7 +169,7 @@ export default function ScheduleScreen() {
       )}
 
       {/* Away captain: substitutes (Bob / Majigan) — captain can seat these directly */}
-      {showScheduleContent && !!matches.length && !isHome && isCaptain && awayCanSeat && (() => {
+      {showScheduleContent && !!matches.length && !isHome && isCaptain && matchProposed && (() => {
         const subItems = SUBS.filter((uid: string) => !seatOf[uid]);
         if (!subItems.length && !picked) return null;
         return (
@@ -303,7 +303,10 @@ export default function ScheduleScreen() {
           const imHere = mySeats.includes(V.uid);
           const openSeats = mySeats.filter(s => !s).length;
           // Home: only captain can seat (via pick+tap). Away: eligible players self-seat via button.
-          const canSelfSeat = !locked && !imHere && !mySeat && openSeats > 0 && iAmEligible && awayCanSeat && !isHome;
+          const thisMatchProposed = !!m.plan?.when;
+          const homeSeatedCount = (m.seats.home || []).filter(Boolean).length;
+          const homeFullySeated = homeSeatedCount >= 2;
+          const canSelfSeat = !locked && !imHere && !mySeat && openSeats > 0 && iAmEligible && (isHome || (thisMatchProposed && homeFullySeated)) && !isHome;
           const canCaptainSeat = !locked && isHome && isCaptain && picked && openSeats > 0;
           const homeTeamObj = db.TEAMS.find(t => t.id === m.home);
 
@@ -347,7 +350,7 @@ export default function ScheduleScreen() {
                       const isMe = uid === V.uid;
                       // Home captain can seat any picked player; away captain can seat subs (Bob/Majigan)
                       const pickedIsSub = picked && SUBS.includes(picked);
-                      const canTap = !locked && isCaptain && picked && !p && (isHome || pickedIsSub);
+                      const canTap = !locked && isCaptain && picked && !p && (isHome || (pickedIsSub && !!m.plan?.when && homeFullySeated));
                       return (
                         <TouchableOpacity key={i} activeOpacity={0.7}
                           onPress={() => {
@@ -369,7 +372,7 @@ export default function ScheduleScreen() {
                                 <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(12.5), color: T.ink }}>{p.sub ? p.name : p.name.split(' ')[0]}</Text>
                                 {isMe && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), color: T.brand, letterSpacing: 1 }}>YOU</Text>}
                               </View>
-                              {!locked && (isCaptain || isMe) && awayCanSeat && (
+                              {!locked && (isCaptain || isMe) && (isHome || (thisMatchProposed && homeFullySeated)) && (
                                 <TouchableOpacity onPress={() => unseatPlayer(m.id, i)}
                                   style={{ width: 20, height: 20, borderRadius: 999, backgroundColor: T.surfaceAlt, borderWidth: 1, borderColor: T.border, alignItems: 'center', justifyContent: 'center' }}>
                                   <Icon name="x" size={10} color={T.inkSoft} />

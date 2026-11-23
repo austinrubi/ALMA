@@ -34,17 +34,34 @@ export default function SignInScreen() {
   // Listen for the deep link from the password reset email
   useEffect(() => {
     const handleUrl = async (url: string) => {
-      if (url.includes('reset-password') || url.includes('type=recovery')) {
+      if (url.includes('reset-password') || url.includes('type=recovery') || url.includes('type=magiclink')) {
+        // Extract tokens from the URL fragment and establish the session
+        const hash = url.split('#')[1];
+        if (hash) {
+          const params = new URLSearchParams(hash);
+          const accessToken = params.get('access_token');
+          const refreshToken = params.get('refresh_token');
+          if (accessToken && refreshToken) {
+            await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          }
+        }
         setMode('newpw');
       }
     };
+
+    // Also listen for PASSWORD_RECOVERY auth events
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setMode('newpw');
+      }
+    });
 
     // Check if app was opened via a link
     Linking.getInitialURL().then(url => { if (url) handleUrl(url); });
 
     // Listen for links while app is open
     const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
-    return () => sub.remove();
+    return () => { sub.remove(); subscription.unsubscribe(); };
   }, []);
 
   return (
@@ -190,7 +207,7 @@ export default function SignInScreen() {
               <Button variant="primary" fullWidth disabled={loading || !reset.trim()} onPress={async () => {
                 setLoading(true); setAuthError('');
                 const { error } = await supabase.auth.resetPasswordForEmail(reset.trim(), {
-                  redirectTo: `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/payment-redirect?status=reset`,
+                  redirectTo: 'alma://reset-password',
                 });
                 setLoading(false);
                 if (error) { setAuthError(error.message); return; }
