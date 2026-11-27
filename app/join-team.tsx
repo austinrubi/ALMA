@@ -6,6 +6,7 @@ import { useTheme, ALMA_FONTS , fs } from '../lib/theme';
 import { useApp } from '../lib/AppContext';
 import { captainIdsOf } from '../lib/roles';
 import { Card, Eyebrow, SerifTitle, DisplayCaps, Watercolor, Button } from '../components/ui';
+import * as Q from '../lib/supabase-queries';
 import type { Team } from '../types';
 
 function normalizeCode(s: string): string {
@@ -23,20 +24,26 @@ export default function JoinTeamScreen() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [joined, setJoined] = useState<Team | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  const codes = db.TEAM_CODES || {};
-
-  const submit = () => {
+  const submit = async () => {
     const c = normalizeCode(code);
-    const teamId = Object.keys(codes).find(id => codes[id] === c);
-    if (!teamId) {
-      setError(c.length < 9 ? 'Codes are eight characters, like SPAR-4471.' : "No team matches that code. Check it against the admin's email.");
-      return;
-    }
-    const team = db.TEAMS.find(t => t.id === teamId);
-    if (!team) { setError('Team not found.'); return; }
+    if (c.length < 9) { setError('Codes are eight characters, like SPAR-4471.'); return; }
+    setLoading(true);
     setError('');
-    setJoined(team);
+    try {
+      const found = await Q.fetchTeamByCode(c);
+      if (!found) { setLoading(false); setError("No team matches that code. Check it against the admin's email."); return; }
+      const team: Team = {
+        id: found.id, name: found.name, shortName: found.short_name,
+        captains: [], divisionId: '', points: 0, prev: 0, home: '', roster: [],
+      };
+      setLoading(false);
+      setJoined(team);
+    } catch {
+      setLoading(false);
+      setError("Couldn't verify the code. Check your connection.");
+    }
   };
 
   const confirm = () => {

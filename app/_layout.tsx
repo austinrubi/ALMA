@@ -9,9 +9,15 @@ import { ThemeContext, PARLOR_THEME } from '../lib/theme';
 import { AppProvider, useApp } from '../lib/AppContext';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { session, isLoading, authScreen, role, signingUp, duesPaid } = useApp();
+  const { session, isLoading, authScreen, role, signingUp, duesPaid, db } = useApp();
   const router = useRouter();
   const segments = useSegments();
+
+  // Check if player is on a team in the current season
+  const hasTeam = React.useMemo(() => {
+    if (!session?.user || role === 'admin' || role === 'superadmin') return true;
+    return db.TEAMS.some(t => t.roster.includes(session.user.id));
+  }, [session, db.TEAMS, role]);
 
   React.useEffect(() => {
     if (isLoading) return;
@@ -19,17 +25,21 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
     const inAuthGroup = segments[0] === '(auth)';
     const onPaymentRequired = segments[0] === 'payment-required';
+    const onJoinTeam = segments[0] === 'join-team';
 
     if (!session && !inAuthGroup) {
       router.replace('/(auth)/sign-in');
     } else if (session && role !== 'admin' && role !== 'superadmin' && !duesPaid && !onPaymentRequired && !inAuthGroup) {
       // Unpaid user — redirect to payment screen
       router.replace('/payment-required');
-    } else if (session && (duesPaid || role === 'admin' || role === 'superadmin') && (inAuthGroup || onPaymentRequired)) {
-      // Paid user on auth/payment screen — redirect to app
+    } else if (session && duesPaid && !hasTeam && role !== 'admin' && role !== 'superadmin' && !onJoinTeam && !inAuthGroup && !onPaymentRequired) {
+      // Paid user with no team — redirect to join team
+      router.replace('/join-team');
+    } else if (session && (duesPaid || role === 'admin' || role === 'superadmin') && hasTeam && (inAuthGroup || onPaymentRequired)) {
+      // Paid user with team on auth/payment screen — redirect to app
       router.replace((role === 'admin' || role === 'superadmin') ? '/admin' : '/(tabs)');
     }
-  }, [session, isLoading, segments, role, signingUp, duesPaid]);
+  }, [session, isLoading, segments, role, signingUp, duesPaid, hasTeam]);
 
   if (isLoading) {
     return (
