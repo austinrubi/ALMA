@@ -73,15 +73,15 @@ const FAQS: FAQ[] = [
   { id: 'f1', cat: 'Scheduling', q: 'How many matches does my team play each week?',
     a: 'Each team plays 3 matches per week, with 2 players from each team in each match. Each player may participate in no more than 1 match per week.' },
   { id: 'f2', cat: 'Scheduling', q: 'When is the match play window for Atlanta?',
-    a: 'In Atlanta, match play takes place on Tuesdays and Fridays between 8:00 AM and 3:00 PM.' },
+    a: 'In Atlanta, match play takes place Tuesdays and Fridays, between 8:00 AM–3:00 PM. Matches must begin no later than 1:00 PM.' },
   { id: 'f3', cat: 'Scheduling', q: 'When will a match be proposed?',
     a: 'The HOME TEAM will propose match times at least two weeks in advance. However, we strongly encourage teams to determine pairings and enter proposals at the beginning of the season.' },
   { id: 'f4', cat: 'Scheduling', q: 'How do we set the day and time of our match?',
-    a: 'HOME TEAM steps:\n1. The captain reviews availability and creates the weekly team pairings.\n2. The captain communicates the pairings so each player knows their partner for the week.\n3. Partners agree on the match day, time, and location.\n4. One partner proposes the match in the ALMA app and enters the day, time, and location.\n\nAWAY TEAM steps for accepting matches:\n1. The captain selects the weekly roster based on player availability.\n2. The captain communicates the roster to the team.\n3. Rostered players check the app for match times proposed by the home team.\n4. Each player selects whichever proposed match works best for their schedule.\n\nNote: Teams can play some or all proposed matches at the same time and location, or use three separate times and locations.' },
+    a: 'HOME TEAM:\n1. The captain reviews availability and creates the weekly team pairings.\n2. The captain communicates the pairings so each player knows their partner for the week.\n3. Partners agree on the match day, time, and location.\n4. One partner proposes the match in the ALMA app and enters the day, time, and location.\n\nAWAY TEAM:\n1. The captain selects the weekly roster based on player availability.\n2. The captain communicates the roster to the team.\n3. Rostered players check the app for match times proposed by the home team.\n4. Each player selects whichever proposed match works best for their schedule.\n\nTeams can play some or all proposed matches at the same time and location, or use three separate times and locations.' },
   { id: 'f5', cat: 'Scheduling', q: "What if my team can't make any of the home team's proposed match times?",
-    a: 'If your team cannot fill the slots proposed by the other team, there are five options:\n\n1. Use your one "Mahj-igan" for the season. Invite someone who is not an ALMA member to play for your team that week. Each team gets only one Mahj-igan per season.\n2. Add a player to your roster. Even after using your Mahj-igan, you may add new team members throughout the season.\n3. Contact the other team to ask whether additional times are available or whether they can adjust the proposed times.\n4. Play with three players ("Bob"). If one team can fill only one of its two seats, play continues with Bob. The team with two players receives a +15-point bonus. There is no Charleston under NMJL rules; deal for three players and begin play.\n5. Forfeit the match. The other team is awarded +75 points.' },
+    a: 'There are five options:\n1. Use your one Mahj-igan for the season — invite someone who is not an ALMA member to play for your team that week. Each team gets only one Mahj-igan per season.\n2. Add a player to your roster — you may add new team members throughout the season.\n3. Contact the other team to ask whether additional times are available or whether they can adjust the proposed times.\n4. Play with three players ("Bob") — if one team can fill only one of its two seats, play continues with Bob. The team with two players receives a +15-point bonus. There is no Charleston under NMJL rules; deal for three players and begin play.\n5. Forfeit the match — the other team is awarded +75 points.' },
   { id: 'f6', cat: 'Scheduling', q: 'What if one of our opponents is late to a match or cancels on us?',
-    a: 'For a late cancellation, play continues with Bob: deal for three players, do not Charleston, and award the other team +15 points.\n\nA player is considered late if they arrive 15 minutes after the proposed and accepted match start time. Play begins with Bob. When the fourth player arrives, they may join at the start of the next game. If all four players are present by the final round of play, no additional points are awarded for the earlier uneven table.' },
+    a: 'For a late cancellation, play continues with Bob: deal for three players, do not Charleston, and award the other team +15 points. A player is considered late if they arrive 15 minutes after the proposed and accepted match start time. Play begins with Bob. When the fourth player arrives, they may join at the start of the next game. If all four players are present by the final round of play, no additional points are awarded for the earlier uneven table.' },
   { id: 'f7', cat: 'Scoring', q: 'Who logs the score?',
     a: 'One of the HOME team players MUST enter the score before leaving the table. After submission, only the captain can make changes.' },
   { id: 'f8', cat: 'Rules', q: 'What rules does ALMA use?',
@@ -122,7 +122,7 @@ const SEASON: Season = {
   name: 'Spring 2026',
   startDate: '2026-04-28',
   endDate: '2026-06-16',
-  weekCount: 8,
+  weekCount: 8, // default, overridden by actual team count at publish
   currentWeek: 1,
   fee: 75,
   forfeitPoints: 75,
@@ -134,6 +134,7 @@ const SEASON: Season = {
     { id: 'pw1', days: [2, 3], start: '09:00', end: '15:00' },
     { id: 'pw2', days: [6],    start: '10:00', end: '14:00' },
   ],
+  skipWeeks: [],
   published: false,
   scheduleFinalized: false,
   awayRoster: {},
@@ -155,7 +156,7 @@ const SEASON: Season = {
 };
 
 // Substitutes — use fixed UUIDs so they persist to Supabase match_seats
-PEOPLE['00000000-0000-0000-0000-000000000001'] = { id: '00000000-0000-0000-0000-000000000001', name: 'The Majigan', initials: 'MJ', tile: 'joker', sub: true,
+PEOPLE['00000000-0000-0000-0000-000000000001'] = { id: '00000000-0000-0000-0000-000000000001', name: 'The Mahj-igan', initials: 'MJ', tile: 'joker', sub: true,
   note: 'Guest player · not a league member', email: '', phone: '', skill: 'Guest', area: '' };
 PEOPLE['00000000-0000-0000-0000-000000000002'] = { id: '00000000-0000-0000-0000-000000000002', name: 'Bob', initials: 'B', tile: 'blank', sub: true,
   note: 'Empty seat · three at the table', email: '', phone: '', skill: '-', area: '' };

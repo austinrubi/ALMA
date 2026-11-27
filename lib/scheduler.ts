@@ -1,85 +1,103 @@
 import type { Match, Team } from '../types';
 
 /**
- * Round-robin schedule for exactly 8 teams over 8 weeks.
- * - Weeks 1–7: full round-robin (each team plays every other team once)
- * - Week 8 (Playoffs): top 2 teams by standings face off
- * - 3 tables per matchup
- *
- * Uses the "circle method": fix team 0, rotate the rest.
- * 7 rounds cover all unique pairings. Week 8 is left as a placeholder
- * and resolved at finalization time based on standings.
+ * Schedule generator for ALMA leagues.
+ * - Always 7 regular weeks + 1 playoff week = 8 weeks.
+ * - Uses circle method for round-robin pairings (partial if N > 8).
+ * - Each team hosts 3 or 4 times across the 7 regular weeks.
+ * - 3 tables per matchup.
+ * - Playoff: placeholder — top 2 by standings determined at season end.
  */
 
 export interface WeekMatchup {
-  home: string;   // team id
-  away: string;   // team id
+  home: string;
+  away: string;
 }
 
 export interface GeneratedSchedule {
-  weeks: WeekMatchup[][];  // weeks[weekIndex] = array of 4 matchups
+  weeks: WeekMatchup[][];
+  weekCount: number;
 }
 
+const BYE = '__BYE__';
+const REGULAR_WEEKS = 7;
+
 /**
- * Generate a balanced round-robin schedule for 8 teams.
- * Weeks 1–7: full round-robin. Week 8: playoff placeholder (top 2 TBD).
+ * Generate a schedule: 7 regular rounds + 1 playoff round.
  */
 export function generateRoundRobin(teamIds: string[]): GeneratedSchedule {
-  if (teamIds.length !== 8) {
-    throw new Error(`Expected exactly 8 teams, got ${teamIds.length}`);
+  if (teamIds.length < 2) {
+    throw new Error(`Need at least 2 teams, got ${teamIds.length}`);
   }
 
-  const n = teamIds.length;
-  // Circle method: fix team 0, rotate positions 1-7
-  const fixed = 0;
+  // If odd, add a BYE so everyone pairs each round
+  const ids = [...teamIds];
+  if (ids.length % 2 !== 0) {
+    ids.push(BYE);
+  }
+
+  const n = ids.length;
+  // Circle method: fix team 0, rotate positions 1..(n-1)
   const rotating = Array.from({ length: n - 1 }, (_, i) => i + 1);
 
-  const rounds: WeekMatchup[][] = [];
+  // Generate all possible rounds (n-1 for a full cycle)
+  const allRounds: WeekMatchup[][] = [];
 
   for (let round = 0; round < n - 1; round++) {
     const matchups: WeekMatchup[] = [];
-    // Pair fixed with first in rotating array
-    matchups.push({ home: teamIds[fixed], away: teamIds[rotating[0]] });
 
-    // Pair remaining from outside in: indices 1..6 → (1,6), (2,5), (3,4)
-    const half = rotating.length;  // 7
-    for (let i = 1; i < Math.ceil(half / 2) + 1; i++) {
-      const j = half - i;  // mirror index
-      if (i >= j) break;   // don't pair same index
-      matchups.push({ home: teamIds[rotating[i]], away: teamIds[rotating[j]] });
+    // Pair fixed (0) with first in rotating
+    if (ids[0] !== BYE && ids[rotating[0]] !== BYE) {
+      matchups.push({ home: ids[0], away: ids[rotating[0]] });
     }
 
-    rounds.push(matchups);
+    // Pair remaining from outside in
+    for (let i = 1; i < Math.ceil(rotating.length / 2) + 1; i++) {
+      const j = rotating.length - i;
+      if (i >= j) break;
+      const h = ids[rotating[i]];
+      const a = ids[rotating[j]];
+      if (h !== BYE && a !== BYE) {
+        matchups.push({ home: h, away: a });
+      }
+    }
+
+    allRounds.push(matchups);
 
     // Rotate: move last element to front
     rotating.unshift(rotating.pop()!);
   }
 
-  // We now have 7 rounds covering all unique pairings.
-  // Week 8 (Playoffs): placeholder using first two teams.
-  // The actual playoff matchup is determined by standings at the end of week 7.
-  // For preview purposes, use the first two team IDs.
-  const playoffRound: WeekMatchup[] = [
-    { home: teamIds[0], away: teamIds[1] },
-  ];
-  rounds.push(playoffRound);
+  // Take only the first 7 rounds (or fewer if less available)
+  const regularSeason = allRounds.slice(0, Math.min(REGULAR_WEEKS, allRounds.length));
 
-  // Balance home/away for weeks 1-7 only (playoff is separate)
-  const regularSeason = balanceHomeAway(rounds.slice(0, 7), teamIds);
-  return { weeks: [...regularSeason, playoffRound] };
+  // Balance home/away: each team should host 3 or 4 of their 7 games
+  const balanced = balanceHomeAway(regularSeason, teamIds);
+
+  // Playoff round: TBD — determined by standings after week 7
+  const playoffRound: WeekMatchup[] = [
+    { home: '__TBD__', away: '__TBD__' },
+  ];
+
+  const weekCount = balanced.length + 1;
+  return { weeks: [...balanced, playoffRound], weekCount };
 }
 
 /**
- * Adjust home/away assignments to be as balanced as possible.
- * With 7 weeks, perfect balance isn't possible (3.5 each), so we aim for
- * each team hosting 3 or 4 times.
- *
- * Strategy: flip matchups where the home team has too many homes
- * until no team hosts more than ceil(weeks/2) times.
+ * Balance home/away so each team hosts 3 or 4 times across 7 weeks.
  */
 function balanceHomeAway(weeks: WeekMatchup[][], teamIds: string[]): WeekMatchup[][] {
   const result = weeks.map(w => w.map(m => ({ ...m })));
-  const target = Math.ceil(weeks.length / 2); // 4 for 7 weeks
+
+  // Count games per team to compute target
+  const gameCount = new Map<string, number>();
+  teamIds.forEach(id => gameCount.set(id, 0));
+  for (const week of result) {
+    for (const m of week) {
+      gameCount.set(m.home, (gameCount.get(m.home) || 0) + 1);
+      gameCount.set(m.away, (gameCount.get(m.away) || 0) + 1);
+    }
+  }
 
   const recount = () => {
     const hc = new Map<string, number>();
@@ -92,38 +110,57 @@ function balanceHomeAway(weeks: WeekMatchup[][], teamIds: string[]): WeekMatchup
     return hc;
   };
 
-  for (let pass = 0; pass < 20; pass++) {
+  // Target: each team hosts roughly half their games
+  // For 7 games: 3 or 4 home. For fewer (bye weeks): floor(games/2) or ceil.
+  const minHome = (id: string) => Math.floor((gameCount.get(id) || 0) / 2);
+  const maxHome = (id: string) => Math.ceil((gameCount.get(id) || 0) / 2);
+
+  // First pass: fix teams with too many home games
+  for (let pass = 0; pass < 200; pass++) {
     const hc = recount();
-    let balanced = true;
+    // Find a team that's over max or under min
+    let overTeam = '';
+    let underTeam = '';
     for (const id of teamIds) {
-      if (hc.get(id) !== target) { balanced = false; break; }
+      const h = hc.get(id) || 0;
+      if (h > maxHome(id) && !overTeam) overTeam = id;
+      if (h < minHome(id) && !underTeam) underTeam = id;
     }
-    if (balanced) break;
 
-    // Find the team with the most excess home games
-    let worstTeam = '';
-    let worstExcess = 0;
-    for (const id of teamIds) {
-      const excess = (hc.get(id) || 0) - target;
-      if (excess > worstExcess) { worstExcess = excess; worstTeam = id; }
-    }
-    if (!worstTeam) break;
+    if (!overTeam && !underTeam) break;
 
-    // Find a matchup where worstTeam is home and the opponent has fewer than target homes
+    // Try to flip a matchup where the over-team is home and opponent is under max
     let flipped = false;
-    for (const week of result) {
-      for (const m of week) {
-        if (m.home === worstTeam && (hc.get(m.away) || 0) < target) {
-          const tmp = m.home;
-          m.home = m.away;
-          m.away = tmp;
-          flipped = true;
-          break;
+    if (overTeam) {
+      for (const week of result) {
+        for (const m of week) {
+          if (m.home === overTeam && (hc.get(m.away) || 0) < maxHome(m.away)) {
+            const tmp = m.home;
+            m.home = m.away;
+            m.away = tmp;
+            flipped = true;
+            break;
+          }
         }
+        if (flipped) break;
       }
-      if (flipped) break;
     }
-    if (!flipped) break; // can't improve further
+    // If no over-team flip worked, try boosting an under-team
+    if (!flipped && underTeam) {
+      for (const week of result) {
+        for (const m of week) {
+          if (m.away === underTeam && (hc.get(m.home) || 0) > minHome(m.home)) {
+            const tmp = m.home;
+            m.home = m.away;
+            m.away = tmp;
+            flipped = true;
+            break;
+          }
+        }
+        if (flipped) break;
+      }
+    }
+    if (!flipped) break;
   }
 
   return result;
@@ -160,7 +197,6 @@ export function scheduleToMatches(schedule: GeneratedSchedule): Match[] {
 
 /**
  * Swap two matchups in the schedule preview.
- * weekA/matchIdxA <-> weekB/matchIdxB
  */
 export function swapMatchups(
   schedule: GeneratedSchedule,
@@ -173,7 +209,7 @@ export function swapMatchups(
   const tmp = weeks[weekA][matchIdxA];
   weeks[weekA][matchIdxA] = weeks[weekB][matchIdxB];
   weeks[weekB][matchIdxB] = tmp;
-  return { weeks };
+  return { weeks, weekCount: schedule.weekCount };
 }
 
 /**
@@ -189,5 +225,5 @@ export function flipHomeAway(
   const tmp = m.home;
   m.home = m.away;
   m.away = tmp;
-  return { weeks };
+  return { weeks, weekCount: schedule.weekCount };
 }

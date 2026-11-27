@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
+import { View, ScrollView, Text, TouchableOpacity, Modal, ActivityIndicator, Linking } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { BgLogo } from '../../components/BgLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
 import { useApp } from '../../lib/AppContext';
@@ -37,6 +39,7 @@ export default function TeamScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: T.appBg }}>
+      <BgLogo />
       <ScrollView contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
         <Header
           eyebrow={`${myTeam.shortName} \u00B7 ${div?.name || 'Atlanta League'}`}
@@ -243,6 +246,9 @@ function PlayerModal({ db, uid, team, onClose }: { db: any; uid: string; team: a
 function ShareModal({ team, code, onClose }: { team: any; code?: string; onClose: () => void }) {
   const T = useTheme();
   const password = code || 'MAHJ-4471';
+  const [copied, setCopied] = useState(false);
+
+  const inviteMessage = `You've been invited to join ${team.name} on ALMA Mahjong! 🀄\n\nDownload the app and use this team code to join:\n\n${password}\n\nSee you at the table!`;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -267,18 +273,25 @@ function ShareModal({ team, code, onClose }: { team: any; code?: string; onClose
               <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 2, textTransform: 'uppercase', color: T.inkSoft }}>Team code</Text>
               <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(24), letterSpacing: 2, color: T.ink, marginTop: 4 }}>{password}</Text>
             </View>
-            <TouchableOpacity style={{
-              backgroundColor: T.surface, borderWidth: 1, borderColor: T.borderStrong,
+            <TouchableOpacity onPress={() => {
+              Clipboard.setStringAsync(password);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            }} style={{
+              backgroundColor: copied ? '#4B8E7A' : T.surface, borderWidth: 1, borderColor: copied ? '#4B8E7A' : T.borderStrong,
               borderRadius: 999, paddingVertical: 8, paddingHorizontal: 12,
               flexDirection: 'row', alignItems: 'center', gap: 4,
             }}>
-              <Icon name="copy" size={12} color={T.ink} />
-              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), letterSpacing: 0.8, color: T.ink }}>Copy</Text>
+              <Icon name={copied ? 'check' : 'copy'} size={12} color={copied ? '#fff' : T.ink} />
+              <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), letterSpacing: 0.8, color: copied ? '#fff' : T.ink }}>{copied ? 'Copied!' : 'Copy'}</Text>
             </TouchableOpacity>
           </View>
 
           <View style={{ gap: 8, marginTop: 14 }}>
-            <Button variant="primary" fullWidth>
+            <Button variant="primary" fullWidth onPress={() => {
+              const smsBody = encodeURIComponent(inviteMessage);
+              Linking.openURL(`sms:&body=${smsBody}`);
+            }}>
               <Icon name="share" size={14} color={T.inkOnDeep} />
               <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.inkOnDeep }}>Share via text</Text>
             </Button>

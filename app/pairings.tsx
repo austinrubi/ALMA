@@ -215,7 +215,7 @@ export default function PairingsScreen() {
                           );
                         })()}
                         <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
-                          {picked ? 'Now tap an open seat below.' : iHost ? 'Tap a player to seat her yourself.' : 'Use The Majigan for a guest, or Bob for an empty seat.'}
+                          {picked ? 'Now tap an open seat below.' : iHost ? 'Tap a player to seat her yourself.' : 'Use The Mahj-igan for a guest, or Bob for an empty seat.'}
                         </Text>
                       </>
                     ) : (

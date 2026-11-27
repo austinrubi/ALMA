@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, ScrollView, Text, TouchableOpacity, Modal } from 'react-native';
+import React, { useState } from 'react';
+import { View, ScrollView, Text, TouchableOpacity, Modal, Linking } from 'react-native';
 import { useTheme, ALMA_FONTS, fs } from '../lib/theme';
 import { isCaptainOf } from '../lib/roles';
 import { Card, Eyebrow, DisplayCaps, Chip, Avatar, Watercolor, Icon, Button } from './ui';
+import { ContactRow } from './ContactRow';
 
 interface TeamPeekModalProps {
   db: any;
@@ -12,6 +13,7 @@ interface TeamPeekModalProps {
 
 export function TeamPeekModal({ db, teamId, onClose }: TeamPeekModalProps) {
   const T = useTheme();
+  const [expandedPlayer, setExpandedPlayer] = useState<string | null>(null);
   const team = db.TEAMS.find((t: any) => t.id === teamId);
   if (!team) return null;
 
@@ -54,19 +56,28 @@ export function TeamPeekModal({ db, teamId, onClose }: TeamPeekModalProps) {
                 <Eyebrow>{captainList.length === 1 ? 'Captain' : 'Captains'}</Eyebrow>
                 <View style={{ gap: 8, marginTop: 8 }}>
                   {captainList.map((p: any) => (
-                    <View key={p.id} style={{
-                      flexDirection: 'row', alignItems: 'center', gap: 12,
-                      padding: 12, backgroundColor: T.surfaceTint, borderRadius: 12,
-                    }}>
-                      <Avatar initials={p.initials} tile={p.tile} size={40} tint={p.tint} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(15), color: T.ink }}>{p.name}</Text>
-                        <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 1 }}>Captain</Text>
+                    <TouchableOpacity key={p.id} activeOpacity={0.7} onPress={() => setExpandedPlayer(expandedPlayer === p.id ? null : p.id)}>
+                      <View style={{
+                        padding: 12, backgroundColor: T.surfaceTint, borderRadius: 12, overflow: 'hidden',
+                      }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                          <Avatar initials={p.initials} tile={p.tile} size={40} tint={p.tint} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(15), color: T.ink }}>{p.name}</Text>
+                            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 1 }}>Captain · Tap for contact</Text>
+                          </View>
+                          <Chip variant="accent">
+                            <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(8), letterSpacing: 1.2, color: '#6E4234' }}>Captain</Text>
+                          </Chip>
+                        </View>
+                        {expandedPlayer === p.id && (
+                          <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: T.border }}>
+                            {p.phone ? <ContactRow icon="phone" label="Mobile" value={p.phone} href={`tel:${p.phone.replace(/\D/g, '')}`} /> : null}
+                            {p.email ? <ContactRow icon="mail" label="Email" value={p.email} href={`mailto:${p.email}`} divider={!!p.phone} /> : null}
+                          </View>
+                        )}
                       </View>
-                      <Chip variant="accent">
-                        <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(8), letterSpacing: 1.2, color: '#6E4234' }}>Captain</Text>
-                      </Chip>
-                    </View>
+                    </TouchableOpacity>
                   ))}
                 </View>
               </View>
@@ -78,14 +89,27 @@ export function TeamPeekModal({ db, teamId, onClose }: TeamPeekModalProps) {
                 <Eyebrow>Players</Eyebrow>
                 <Card style={{ marginTop: 8, padding: 0, overflow: 'hidden' }}>
                   {playerList.map((p: any, i: number) => (
-                    <View key={p.id} style={{
-                      flexDirection: 'row', alignItems: 'center', gap: 12,
-                      paddingVertical: 10, paddingHorizontal: 14,
-                      borderTopWidth: i > 0 ? 1 : 0, borderTopColor: T.border,
-                    }}>
-                      <Avatar initials={p.initials} tile={p.tile} size={36} tint={p.tint} />
-                      <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink, flex: 1 }}>{p.name}</Text>
-                    </View>
+                    <TouchableOpacity key={p.id} activeOpacity={0.7} onPress={() => setExpandedPlayer(expandedPlayer === p.id ? null : p.id)}>
+                      <View style={{
+                        paddingVertical: 10, paddingHorizontal: 14,
+                        borderTopWidth: i > 0 ? 1 : 0, borderTopColor: T.border,
+                      }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                          <Avatar initials={p.initials} tile={p.tile} size={36} tint={p.tint} />
+                          <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink, flex: 1 }}>{p.name}</Text>
+                          <Icon name="chevronRight" size={14} color={T.inkMute} />
+                        </View>
+                        {expandedPlayer === p.id && (
+                          <View style={{ marginTop: 8, borderTopWidth: 1, borderTopColor: T.border }}>
+                            {p.phone ? <ContactRow icon="phone" label="Mobile" value={p.phone} href={`tel:${p.phone.replace(/\D/g, '')}`} /> : null}
+                            {p.email ? <ContactRow icon="mail" label="Email" value={p.email} href={`mailto:${p.email}`} divider={!!p.phone} /> : null}
+                            {!p.phone && !p.email && (
+                              <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(13), color: T.inkSoft, paddingVertical: 8 }}>No contact info available.</Text>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    </TouchableOpacity>
                   ))}
                 </Card>
               </View>

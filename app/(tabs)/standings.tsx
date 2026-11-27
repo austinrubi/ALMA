@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, ScrollView, Text, Image } from 'react-native';
+import { BgLogo } from '../../components/BgLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
 import { useApp } from '../../lib/AppContext';
@@ -21,8 +22,10 @@ export default function StandingsScreen() {
   const myTeam = V.team;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: T.appBg }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
-      <Header eyebrow="Spring 2026" title="Standings" large />
+    <View style={{ flex: 1, backgroundColor: T.appBg }}>
+    <BgLogo />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
+      <Header eyebrow={db.SEASON.name || 'Season'} title="Standings" large />
 
       {/* Podium */}
       <View style={{ paddingHorizontal: 18 }}>
@@ -54,7 +57,6 @@ export default function StandingsScreen() {
                     <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(22), color: T.inkOnDeep }}>
                       {t.points.toLocaleString()}
                     </Text>
-                    {place === 1 && <Medal tier={tier}>1st</Medal>}
                   </View>
                 </View>
               );
@@ -103,5 +105,6 @@ export default function StandingsScreen() {
         Ranking is the running sum of every match score this season.
       </Text>
     </ScrollView>
+    </View>
   );
 }

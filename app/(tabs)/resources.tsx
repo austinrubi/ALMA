@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
 import { View, ScrollView, Text, TextInput, TouchableOpacity, Linking, Modal, Image, Dimensions } from 'react-native';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+import { Asset } from 'expo-asset';
+import { BgLogo } from '../../components/BgLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -21,7 +25,9 @@ export default function ResourcesScreen() {
   const [scorecardOpen, setScorecardOpen] = useState(false);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: T.appBg }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
+    <View style={{ flex: 1, backgroundColor: T.appBg }}>
+    <BgLogo />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
       <Header title="Resources" large />
 
       {/* Quick links */}
@@ -52,7 +58,22 @@ export default function ResourcesScreen() {
           </Card>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => setScorecardOpen(true)} activeOpacity={0.7}>
+        <TouchableOpacity onPress={async () => {
+          try {
+            const asset = Asset.fromModule(require('../../assets/images/alma-scorecard.png'));
+            await asset.downloadAsync();
+            const sourceUri = asset.localUri || asset.uri;
+            const dest = FileSystem.cacheDirectory + 'alma-scorecard.png';
+            await FileSystem.downloadAsync(sourceUri, dest);
+            if (await Sharing.isAvailableAsync()) {
+              await Sharing.shareAsync(dest, { mimeType: 'image/png', UTI: 'public.png' });
+            } else {
+              setScorecardOpen(true);
+            }
+          } catch {
+            setScorecardOpen(true);
+          }
+        }} activeOpacity={0.7}>
           <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: T.surfaceTint, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="edit" size={22} color={T.brand} />
@@ -142,5 +163,6 @@ export default function ResourcesScreen() {
         </View>
       </View>
     </ScrollView>
+    </View>
   );
 }

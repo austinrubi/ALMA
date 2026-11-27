@@ -14,6 +14,12 @@ export interface Person {
   note?: string;
 }
 
+export interface League {
+  id: string;
+  name: string;
+  city: string;
+}
+
 export interface Division {
   id: string;
   name: string;
@@ -77,6 +83,7 @@ export interface PlayWindow {
 
 export interface Season {
   id?: string;
+  leagueId?: string;
   name: string;
   startDate: string;
   endDate: string;
@@ -89,6 +96,7 @@ export interface Season {
   proposeByWeeksOut: number;
   acceptByWeeksOut: number;
   playWindows: PlayWindow[];
+  skipWeeks: string[];
   published: boolean;
   scheduleFinalized: boolean;
   awayRoster: Record<number, string[]>;
@@ -137,6 +145,7 @@ export interface DuesRecord {
 }
 
 export interface AlmaDB {
+  LEAGUE?: League;
   DIVISIONS: Division[];
   PEOPLE: Record<string, Person>;
   TEAMS: Team[];
@@ -155,6 +164,8 @@ export interface AlmaDB {
   SUBSTITUTES: string[];
   ROLE?: string;
   DUES_PAID?: boolean;
+  IS_SUPERADMIN?: boolean;
+  LEAGUE_ADMIN_IDS?: string[];
 }
 
 export interface Viewer {

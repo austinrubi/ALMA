@@ -12,10 +12,12 @@ import type { Team, Match } from '../types';
 import { generateRoundRobin, scheduleToMatches, type GeneratedSchedule } from './scheduler';
 import { registerForPushNotifications } from './pushNotifications';
 
-function recalcTeamPoints(teams: Team[], matches: Match[], weekWinBonus = 0): Team[] {
+function recalcTeamPoints(teams: Team[], matches: Match[], weekWinBonus = 0, playoffWeek = 0): Team[] {
   const pts: Record<string, number> = {};
   for (const t of teams) pts[t.id] = 0;
-  for (const m of matches) {
+  // Only count regular season matches (exclude playoff week)
+  const regularMatches = playoffWeek > 0 ? matches.filter(m => m.week < playoffWeek) : matches;
+  for (const m of regularMatches) {
     if (m.status === 'final' && m.result) {
       pts[m.home] = (pts[m.home] || 0) + m.result.home;
       pts[m.away] = (pts[m.away] || 0) + m.result.away;
@@ -25,7 +27,7 @@ function recalcTeamPoints(teams: Team[], matches: Match[], weekWinBonus = 0): Te
   // Award weekly winner bonus: team that wins more tables (2 or 3 of 3) gets the bonus
   if (weekWinBonus > 0) {
     const weekMatchups: Record<string, { home: string; away: string; homeWins: number; awayWins: number; allFinal: boolean }> = {};
-    for (const m of matches) {
+    for (const m of regularMatches) {
       const key = `${m.week}-${m.home}-${m.away}`;
       if (!weekMatchups[key]) weekMatchups[key] = { home: m.home, away: m.away, homeWins: 0, awayWins: 0, allFinal: true };
       const wm = weekMatchups[key];
@@ -60,9 +62,9 @@ interface AppActions {
   logShortHanded: (matchId: string, side: string, byUid: string) => void;
   setSlotAvailability: (userId: string, slotId: string, value: string | null) => void;
   setSlotNote: (userId: string, slotId: string, note: string) => void;
-  publishSeason: (params: { windows: any[]; name: string; startDate: string; weekCount?: number }) => void;
-  logScore: (matchId: string, result: { home: number; away: number }, byUid?: string) => void;
-  editScore: (matchId: string, result: { home: number; away: number }, byUid?: string) => void;
+  publishSeason: (params: { windows: any[]; name: string; startDate: string; weekCount?: number; skipWeeks?: string[] }) => void;
+  logScore: (matchId: string, result: { home: number; away: number }, byUid?: string, shortHandedSide?: string) => void;
+  editScore: (matchId: string, result: { home: number; away: number }, byUid?: string, shortHandedSide?: string) => void;
   setMatchPlan: (matchId: string, plan: { when?: string; where?: string }) => void;
   updateProfile: (patch: Partial<Person>) => void;
   joinTeam: (teamId: string) => void;
@@ -217,22 +219,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
 
     finalizeSchedule: async (schedule: GeneratedSchedule) => {
+      const actualWeekCount = schedule.weeks.length;
       const localMatches = scheduleToMatches(schedule);
+      // Recompute end date based on actual week count + skip weeks
+      const [y, m, d] = db.SEASON.startDate.split('-').map(Number);
+      const totalCalWeeks = actualWeekCount + (db.SEASON.skipWeeks?.length || 0);
+      const end = new Date(y, m - 1, d + totalCalWeeks * 7 - 1);
+      const endDate = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
       setDb(prev => ({
         ...prev,
         MATCHES: localMatches,
-        SEASON: { ...prev.SEASON, scheduleFinalized: true },
+        SEASON: { ...prev.SEASON, scheduleFinalized: true, weekCount: actualWeekCount, endDate },
       }));
       // Persist to Supabase
       if (sessionRef.current && db.SEASON.id) {
         try {
           const rows = schedule.weeks.flatMap((week, wi) =>
-            week.flatMap(m => [1, 2, 3].map(table => ({
-              week: wi + 1,
-              table,
-              homeTeamId: m.home,
-              awayTeamId: m.away,
-            })))
+            week
+              .filter(m => m.home !== '__TBD__' && m.away !== '__TBD__')
+              .flatMap(m => [1, 2, 3].map(table => ({
+                week: wi + 1,
+                table,
+                homeTeamId: m.home,
+                awayTeamId: m.away,
+              })))
           );
           const inserted = await Q.insertMatches(db.SEASON.id, rows);
           // Update local matches with real Supabase IDs
@@ -250,7 +260,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }));
             setDb(prev => ({ ...prev, MATCHES: realMatches }));
           }
-          await Q.updateSeason(db.SEASON.id, { schedule_finalized: true });
+          await Q.updateSeason(db.SEASON.id, {
+            schedule_finalized: true,
+            week_count: actualWeekCount,
+            end_date: endDate,
+          });
         } catch (err) {
           console.error('Failed to persist schedule to Supabase:', err);
         }
@@ -444,7 +458,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? { ...m, status: 'final' as const, forfeitBy: side, result,
               enteredBy: byUid, enteredAt: new Date().toISOString() }
           : m);
-        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus) };
+        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus, prev.SEASON.weekCount) };
       });
       if (sessionRef.current) {
         Q.upsertMatchResult(matchId, result.home, result.away, byUid, side).catch(console.error);
@@ -464,7 +478,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : { home: result.home + bonus, away: result.away };
           return { ...m, shortHanded: side, result: newResult };
         });
-        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus) };
+        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus, prev.SEASON.weekCount) };
       });
       // Persist to Supabase — update the match result with short_handed and adjusted scores
       if (sessionRef.current) {
@@ -513,44 +527,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     },
 
-    publishSeason: ({ windows, name, startDate, weekCount = 8 }) => {
+    publishSeason: async ({ windows, name, startDate, weekCount = 8, skipWeeks = [] }) => {
       const [y, m, d] = startDate.split('-').map(Number);
-      const end = new Date(y, m - 1, d + weekCount * 7 - 1);
+      // Total calendar span = play weeks + skip weeks
+      const totalCalendarWeeks = weekCount + skipWeeks.length;
+      const end = new Date(y, m - 1, d + totalCalendarWeeks * 7 - 1);
       const endDate = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
       setDb(prev => ({ ...prev, SEASON: {
-        ...prev.SEASON, playWindows: windows, published: true,
+        ...prev.SEASON, playWindows: windows, skipWeeks, published: true,
         name, startDate, endDate, weekCount, slotAvailability: {},
       } }));
-      if (sessionRef.current && db.SEASON.id) {
-        Q.updateSeason(db.SEASON.id, {
-          name, start_date: startDate, end_date: endDate,
-          week_count: weekCount, published: true,
-        }).catch(console.error);
-        Q.upsertPlayWindows(db.SEASON.id, windows).catch(console.error);
+      if (sessionRef.current) {
+        try {
+          if (db.SEASON.id) {
+            // Update existing season
+            await Q.updateSeason(db.SEASON.id, {
+              name, start_date: startDate, end_date: endDate,
+              week_count: weekCount, published: true, skip_weeks: skipWeeks,
+            });
+            await Q.upsertPlayWindows(db.SEASON.id, windows);
+          } else if (db.LEAGUE?.id || db.LEAGUE_ADMIN_IDS?.length) {
+            // Create new season for this league
+            const leagueId = db.LEAGUE?.id || db.LEAGUE_ADMIN_IDS[0];
+            const created = await Q.createSeason(leagueId, {
+              name, start_date: startDate, end_date: endDate,
+              week_count: weekCount, published: true, skip_weeks: skipWeeks,
+            });
+            await Q.upsertPlayWindows(created.id, windows);
+            // Update local state with the real season ID
+            setDb(prev => ({ ...prev, SEASON: { ...prev.SEASON, id: created.id } }));
+          }
+        } catch (err) {
+          console.error('Failed to persist season:', err);
+        }
       }
     },
 
-    logScore: (matchId, result, byUid) => {
+    logScore: (matchId, result, byUid, shortHandedSide) => {
       setDb(prev => {
         const MATCHES = prev.MATCHES.map(m => m.id === matchId
-          ? { ...m, status: 'final' as const, result, enteredBy: byUid || uid, enteredAt: new Date().toISOString() }
+          ? { ...m, status: 'final' as const, result, shortHanded: shortHandedSide || m.shortHanded, enteredBy: byUid || uid, enteredAt: new Date().toISOString() }
           : m);
-        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus) };
+        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus, prev.SEASON.weekCount) };
       });
       if (sessionRef.current) {
-        Q.upsertMatchResult(matchId, result.home, result.away, byUid || uid).catch(console.error);
+        if (shortHandedSide) {
+          Q.upsertMatchResultWithShortHanded(matchId, result.home, result.away, byUid || uid, shortHandedSide).catch(console.error);
+        } else {
+          Q.upsertMatchResult(matchId, result.home, result.away, byUid || uid).catch(console.error);
+        }
       }
     },
 
-    editScore: (matchId, result, byUid) => {
+    editScore: (matchId, result, byUid, shortHandedSide) => {
       setDb(prev => {
         const MATCHES = prev.MATCHES.map(m => m.id === matchId
-          ? { ...m, status: 'final' as const, result, editedBy: byUid || uid, editedAt: new Date().toISOString() }
+          ? { ...m, status: 'final' as const, result, shortHanded: shortHandedSide || m.shortHanded, editedBy: byUid || uid, editedAt: new Date().toISOString() }
           : m);
-        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus) };
+        return { ...prev, MATCHES, TEAMS: recalcTeamPoints(prev.TEAMS, MATCHES, prev.SEASON.weekWinBonus, prev.SEASON.weekCount) };
       });
       if (sessionRef.current) {
-        Q.upsertMatchResultWithEdit(matchId, result.home, result.away, byUid || uid).catch(console.error);
+        if (shortHandedSide) {
+          Q.upsertMatchResultWithShortHanded(matchId, result.home, result.away, byUid || uid, shortHandedSide).catch(console.error);
+        } else {
+          Q.upsertMatchResultWithEdit(matchId, result.home, result.away, byUid || uid).catch(console.error);
+        }
       }
     },
 

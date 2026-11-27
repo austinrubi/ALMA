@@ -22,12 +22,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
     if (!session && !inAuthGroup) {
       router.replace('/(auth)/sign-in');
-    } else if (session && role !== 'admin' && !duesPaid && !onPaymentRequired && !inAuthGroup) {
+    } else if (session && role !== 'admin' && role !== 'superadmin' && !duesPaid && !onPaymentRequired && !inAuthGroup) {
       // Unpaid user — redirect to payment screen
       router.replace('/payment-required');
-    } else if (session && (duesPaid || role === 'admin') && (inAuthGroup || onPaymentRequired)) {
+    } else if (session && (duesPaid || role === 'admin' || role === 'superadmin') && (inAuthGroup || onPaymentRequired)) {
       // Paid user on auth/payment screen — redirect to app
-      router.replace(role === 'admin' ? '/admin' : '/(tabs)');
+      router.replace((role === 'admin' || role === 'superadmin') ? '/admin' : '/(tabs)');
     }
   }, [session, isLoading, segments, role, signingUp, duesPaid]);
 

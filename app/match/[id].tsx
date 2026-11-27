@@ -11,6 +11,18 @@ import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Avatar, Watercolor, Icon,
 import { ContactRow } from '../../components/ContactRow';
 import { TappableTeamName } from '../../components/TeamPeekModal';
 
+function fmtMatchDate(when: string): string {
+  if (!when) return 'Not set';
+  const cleaned = when.replace(/^[^0-9T]*/i, '');
+  const d = new Date(cleaned);
+  if (isNaN(d.getTime())) {
+    const d2 = new Date(when);
+    if (isNaN(d2.getTime())) return when;
+    return d2.toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  return d.toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 export default function MatchDetailScreen() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
@@ -70,7 +82,7 @@ export default function MatchDetailScreen() {
           </PlanLine>
           {match.plan?.when ? (
             <>
-              <PlanLine icon="clock" color={T.inkOnDeep}>{match.plan.when}</PlanLine>
+              <PlanLine icon="clock" color={T.inkOnDeep}>{fmtMatchDate(match.plan.when)}</PlanLine>
               <PlanLine icon="pin" color={match.plan?.where ? T.inkOnDeep : 'rgba(239,234,217,0.7)'}>
                 {match.plan?.where || 'Location not yet set'}
               </PlanLine>
@@ -139,7 +151,7 @@ export default function MatchDetailScreen() {
             <View>
               <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(15), color: T.inkSoft, lineHeight: 22 }}>
                 {!allSeated
-                  ? 'All four seats must be filled before the score can be logged. Use The Majigan for a guest or Bob for an empty seat.'
+                  ? 'All four seats must be filled before the score can be logged. Use The Mahj-igan for a guest or Bob for an empty seat.'
                   : canLog
                   ? `Once you've played, log both scores (1\u2013999). They lock the moment you submit \u2014 only ${hostCaptainNames} can change them after that.`
                   : `The ${home.shortName} pair logs this table's score after play. It locks on submission.`}

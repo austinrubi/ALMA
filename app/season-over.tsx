@@ -13,9 +13,31 @@ export default function SeasonOverScreen() {
   const { db } = useApp();
   const S = db.SEASON;
 
+  const playoffWeek = S.weekCount;
+  const playoffMatches = db.MATCHES.filter(m => m.week === playoffWeek && m.status === 'final' && m.result);
+
+  // Determine champion by total playoff points (sum across all 3 tables)
+  let champ: typeof db.TEAMS[0] | null = null;
+  let runnerUp: typeof db.TEAMS[0] | null = null;
+  let playoffScore = { home: 0, away: 0 };
+
+  if (playoffMatches.length > 0) {
+    const homeId = playoffMatches[0].home;
+    const awayId = playoffMatches[0].away;
+    for (const m of playoffMatches) {
+      playoffScore.home += m.result!.home;
+      playoffScore.away += m.result!.away;
+    }
+    const homeWon = playoffScore.home > playoffScore.away;
+    champ = db.TEAMS.find(t => t.id === (homeWon ? homeId : awayId)) || null;
+    runnerUp = db.TEAMS.find(t => t.id === (homeWon ? awayId : homeId)) || null;
+  } else {
+    const ranking = db.TEAMS.slice().sort((a, b) => b.points - a.points);
+    champ = ranking[0] || null;
+    runnerUp = ranking[1] || null;
+  }
+
   const ranking = db.TEAMS.slice().sort((a, b) => b.points - a.points);
-  const champ = ranking[0];
-  const runners = ranking.slice(1, 3);
   const myTeam = db.TEAMS.find(t => t.roster.includes(db.CURRENT_USER));
   const myPlace = myTeam ? ranking.findIndex(t => t.id === myTeam.id) + 1 : null;
   const champRoster = champ ? champ.roster.map(id => db.PEOPLE[id]).filter(Boolean) : [];
@@ -38,11 +60,13 @@ export default function SeasonOverScreen() {
             <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(28), color: '#8C6E3A' }}>❖</Text>
           </View>
           <SerifTitle size={26} style={{ marginTop: 14, textAlign: 'center' }}>
-            Congratulations, {champ ? champ.name : 'champions'}.
+            Congratulations, {champ ? champ.name : 'champions'}!
           </SerifTitle>
           <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14.5), color: T.inkSoft, lineHeight: 22, marginTop: 8, textAlign: 'center' }}>
-            {champ ? `${champ.points.toLocaleString()} points across ${S.weekCount || 8} weeks \u2014 the highest cumulative score in the league. ` : ''}
-            Thank you to every team for a full season of play.
+            {playoffMatches.length > 0
+              ? `${champ?.shortName} won the championship with ${Math.max(playoffScore.home, playoffScore.away)} points to ${Math.min(playoffScore.home, playoffScore.away)} in the playoff against ${runnerUp?.shortName}. `
+              : ''}
+            Thank you to every team for a wonderful season of play!
           </Text>
           <View style={{ marginTop: 12 }}>
             <Medal tier="gold">{S.name} champions</Medal>
@@ -67,22 +91,21 @@ export default function SeasonOverScreen() {
         )}
 
         {/* Podium */}
-        <Card style={{ marginTop: 12, padding: 0, overflow: 'hidden' }}>
-          <View style={{ paddingVertical: 13, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: T.border }}>
-            <Eyebrow>Also on the podium</Eyebrow>
-          </View>
-          {runners.map((t, i) => (
-            <View key={t.id} style={{
+        {runnerUp && (
+          <Card style={{ marginTop: 12, padding: 0, overflow: 'hidden' }}>
+            <View style={{ paddingVertical: 13, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: T.border }}>
+              <Eyebrow>Playoff runner-up</Eyebrow>
+            </View>
+            <View style={{
               flexDirection: 'row', alignItems: 'center', gap: 10,
               paddingVertical: 13, paddingHorizontal: 16,
-              borderTopWidth: i ? 1 : 0, borderTopColor: T.border,
             }}>
-              <Text style={{ width: 26, fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: T.inkMute }}>{i + 2}</Text>
-              <Text style={{ flex: 1, fontFamily: ALMA_FONTS.serif, fontSize: fs(15.5), color: T.ink }}>{t.name}</Text>
-              <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: T.inkSoft }}>{t.points.toLocaleString()}</Text>
+              <Text style={{ width: 26, fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: T.inkMute }}>2</Text>
+              <Text style={{ flex: 1, fontFamily: ALMA_FONTS.serif, fontSize: fs(15.5), color: T.ink }}>{runnerUp.name}</Text>
+              <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(14), color: T.inkSoft }}>{runnerUp.points.toLocaleString()}</Text>
             </View>
-          ))}
-        </Card>
+          </Card>
+        )}
 
         {myPlace && myTeam && (
           <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: T.inkSoft, textAlign: 'center', marginTop: 14, lineHeight: 22 }}>
@@ -95,7 +118,7 @@ export default function SeasonOverScreen() {
         <Card variant="deep" style={{ marginTop: 14, padding: 18 }}>
           <SerifTitle size={20} color={T.inkOnDeep}>Stay tuned for the next season.</SerifTitle>
           <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: 'rgba(239,234,217,0.82)', lineHeight: 22, marginTop: 8 }}>
-            Registration for the next ALMA season opens a few weeks from now. Watch your email and this app — your captain will send a fresh team code when rosters are set.
+            Thank you for a wonderful season of play! Contact your league admin to find out when the next season begins.
           </Text>
         </Card>
 

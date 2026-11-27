@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, Pressable, TextInput, Modal } from 'react-native';
+import { View, ScrollView, Text, TouchableOpacity, Pressable, TextInput, Modal, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import * as Q from '../../lib/supabase-queries';
+import { supabase } from '../../lib/supabase';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -17,28 +20,34 @@ export default function AdminConsole() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { app } = useApp();
-  const [tab, setTab] = useState('season');
+  const { app, db } = useApp();
+  const isSuperAdmin = db.IS_SUPERADMIN;
+  const [tab, setTab] = useState(isSuperAdmin ? 'leagues' : 'season');
+  const leagueName = db.LEAGUE?.name || 'League Admin';
 
   return (
     <View style={{ flex: 1, backgroundColor: T.appBg, paddingTop: insets.top }}>
       <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 4 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), letterSpacing: 1.5, textTransform: 'uppercase', color: T.inkSoft }}>{isSuperAdmin ? 'ALMA Super Admin' : leagueName}</Text>
           <TouchableOpacity onPress={async () => { await app.signOut(); router.replace('/(auth)/sign-in'); }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10 }}>
             <Icon name="arrowRight" size={15} color={T.inkSoft} />
             <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.inkSoft }}>Sign out</Text>
           </TouchableOpacity>
         </View>
-        <Segmented fullWidth value={tab} onChange={setTab} options={[
-          { value: 'season', label: 'Season' },
-          { value: 'codes', label: 'Team codes' },
-          { value: 'users', label: 'Users' },
-        ]} />
+        {!isSuperAdmin && (
+          <Segmented fullWidth value={tab} onChange={setTab} options={[
+            { value: 'season', label: 'Season' },
+            { value: 'codes', label: 'Team codes' },
+            { value: 'users', label: 'Users' },
+          ]} />
+        )}
       </View>
-      {tab === 'season' && <SeasonSetup />}
-      {tab === 'codes' && <TeamCodes />}
-      {tab === 'users' && <UsersByTeam />}
+      {!isSuperAdmin && tab === 'season' && <SeasonSetup />}
+      {!isSuperAdmin && tab === 'codes' && <TeamCodes />}
+      {!isSuperAdmin && tab === 'users' && <UsersByTeam />}
+      {tab === 'leagues' && isSuperAdmin && <LeagueManager />}
     </View>
   );
 }
@@ -111,7 +120,7 @@ function ScheduleBuilder({ app, db }: { app: any; db: any }) {
   // Selected team: { week, matchIdx, side: 'home'|'away' }
   const [selected, setSelected] = useState<{ week: number; idx: number; side: 'home' | 'away' } | null>(null);
 
-  const teamName = (id: string) => db.TEAMS.find((t: any) => t.id === id)?.shortName || id;
+  const teamName = (id: string) => id === '__TBD__' ? 'TBD' : (db.TEAMS.find((t: any) => t.id === id)?.shortName || id);
 
   const generate = () => {
     const s = app.generateSchedule();
@@ -168,7 +177,7 @@ function ScheduleBuilder({ app, db }: { app: any; db: any }) {
             <Icon name="calendar" size={20} color={T.inkSoft} />
           </View>
           <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14.5), color: T.inkSoft, textAlign: 'center', marginTop: 12, lineHeight: 22 }}>
-            All eight teams are registered. Generate the season schedule to assign matchups for each week.
+            All teams are registered. Generate the season schedule to assign matchups for each week.
           </Text>
           <View style={{ marginTop: 16, width: '100%' }}>
             <Button variant="primary" fullWidth onPress={generate}>
@@ -204,36 +213,49 @@ function ScheduleBuilder({ app, db }: { app: any; db: any }) {
       {schedule.weeks.map((week, wi) => (
         <View key={wi} style={{ marginTop: 14 }}>
           <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(12), letterSpacing: 2, textTransform: 'uppercase', color: T.ink, marginBottom: 8 }}>
-            Week {wi + 1}
+            {wi === schedule.weeks.length - 1 ? 'Playoffs' : `Week ${wi + 1}`}
           </Text>
           <View style={{ gap: 6 }}>
-            {week.map((m, mi) => (
+            {week.map((m, mi) => {
+              const isTbd = m.home === '__TBD__' || m.away === '__TBD__';
+              return (
               <View key={mi} style={{
                 flexDirection: 'row', alignItems: 'center',
                 borderRadius: 10, backgroundColor: T.surface,
-                borderWidth: 1, borderColor: T.border,
+                borderWidth: 1, borderColor: isTbd ? T.borderStrong : T.border,
                 overflow: 'hidden',
               }}>
-                <TeamButton
-                  label={teamName(m.home)} sub="Home"
-                  isSelected={isTeamSelected(wi, mi, 'home')}
-                  isHighlighted={selectedTeamId === m.home && !isTeamSelected(wi, mi, 'home')}
-                  onPress={() => handleTeamPress(wi, mi, 'home')}
-                  align="left" T={T}
-                />
-                <Text style={{
-                  fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(12),
-                  color: T.inkMute, paddingHorizontal: 2,
-                }}>vs.</Text>
-                <TeamButton
-                  label={teamName(m.away)} sub="Away"
-                  isSelected={isTeamSelected(wi, mi, 'away')}
-                  isHighlighted={selectedTeamId === m.away && !isTeamSelected(wi, mi, 'away')}
-                  onPress={() => handleTeamPress(wi, mi, 'away')}
-                  align="right" T={T}
-                />
+                {isTbd ? (
+                  <View style={{ flex: 1, padding: 14, alignItems: 'center' }}>
+                    <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(14), color: T.inkSoft }}>
+                      Top 2 teams by points after Week 7
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <TeamButton
+                      label={teamName(m.home)} sub="Home"
+                      isSelected={isTeamSelected(wi, mi, 'home')}
+                      isHighlighted={selectedTeamId === m.home && !isTeamSelected(wi, mi, 'home')}
+                      onPress={() => handleTeamPress(wi, mi, 'home')}
+                      align="left" T={T}
+                    />
+                    <Text style={{
+                      fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(12),
+                      color: T.inkMute, paddingHorizontal: 2,
+                    }}>vs.</Text>
+                    <TeamButton
+                      label={teamName(m.away)} sub="Away"
+                      isSelected={isTeamSelected(wi, mi, 'away')}
+                      isHighlighted={selectedTeamId === m.away && !isTeamSelected(wi, mi, 'away')}
+                      onPress={() => handleTeamPress(wi, mi, 'away')}
+                      align="right" T={T}
+                    />
+                  </>
+                )}
               </View>
-            ))}
+              );
+            })}
           </View>
         </View>
       ))}
@@ -285,7 +307,7 @@ function ScheduleOverview({ db }: { db: any }) {
   const [expandedWeek, setExpandedWeek] = useState<number | null>(null);
   const [expandedMatchup, setExpandedMatchup] = useState<string | null>(null);
 
-  const teamName = (id: string) => db.TEAMS.find((t: any) => t.id === id)?.shortName || id;
+  const teamName = (id: string) => id === '__TBD__' ? 'TBD' : (db.TEAMS.find((t: any) => t.id === id)?.shortName || id);
 
   // Group matches by week, then by matchup (home+away pair)
   const weeks: Record<number, { home: string; away: string; tables: any[] }[]> = {};
@@ -469,6 +491,7 @@ function SeasonSetup() {
   const [seasonName, setSeasonName] = useState(S.name || '');
   const [startDate, setStartDate] = useState(S.startDate || '');
   const [showConfirm, setShowConfirm] = useState(false);
+  const [skipWeeks, setSkipWeeks] = useState<string[]>(S.skipWeeks || []);
   const [windows, setWindows] = useState(() =>
     (playWindowsOf(db).length ? playWindowsOf(db) : [{ id: 'pw1', days: [2, 3], start: '09:00', end: '15:00' }])
       .map(w => ({ ...w, days: [...w.days] }))
@@ -479,13 +502,14 @@ function SeasonSetup() {
   const teamCount = db.TEAMS.length;
 
   const generate = () => {
-    app.publishSeason({ windows, name: seasonName.trim(), startDate, weekCount: 8 });
+    // Always 7 regular weeks + 1 playoff = 8 weeks
+    app.publishSeason({ windows, name: seasonName.trim(), startDate, weekCount: 8, skipWeeks });
     setPhase('live');
   };
 
   if (phase === 'idle') {
     return (
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }}>
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Eyebrow>Calendar</Eyebrow>
         <SerifTitle size={24} italic style={{ marginTop: 6 }}>No season on the calendar.</SerifTitle>
         <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: T.inkSoft, marginTop: 6, lineHeight: 21 }}>
@@ -496,7 +520,7 @@ function SeasonSetup() {
             <Icon name="calendar" size={20} color={T.inkSoft} />
           </View>
           <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(15), color: T.inkSoft, marginTop: 12, textAlign: 'center', lineHeight: 22 }}>
-            Eight weeks · three tables a week · eight teams
+            {db.TEAMS.length} teams · three tables per matchup
           </Text>
           <View style={{ marginTop: 16, width: '100%' }}>
             <Button variant="primary" fullWidth onPress={() => { setStep(1); setPhase('wizard'); }}>
@@ -511,7 +535,7 @@ function SeasonSetup() {
 
   if (phase === 'wizard') {
     return (
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }}>
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {/* Progress */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 2, textTransform: 'uppercase', color: T.accent }}>
@@ -533,8 +557,11 @@ function SeasonSetup() {
             </Text>
             <Card style={{ marginTop: 16, padding: 16, gap: 16 }}>
               <Field label="Season name" value={seasonName} onChange={setSeasonName} placeholder="Winter 2027" />
-              <StartDatePicker value={startDate} onChange={setStartDate} />
+              <StartDatePicker value={startDate} onChange={setStartDate} weekCount={8} skipWeeks={skipWeeks} />
             </Card>
+            {startDate ? (
+              <SkipWeeksPicker startDate={startDate} weekCount={8} skipWeeks={skipWeeks} onChange={setSkipWeeks} />
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 20 }}>
               <Button variant="secondary" fullWidth style={{ flex: 1 }} onPress={() => setPhase('idle')}>
                 <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.ink }}>Cancel</Text>
@@ -616,14 +643,14 @@ function SeasonSetup() {
 
   // Live season
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }}>
+    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Eyebrow>Season</Eyebrow>
       <SerifTitle size={24} italic style={{ marginTop: 6 }}>{S.name || seasonName}</SerifTitle>
 
       <Card variant="tinted" style={{ marginTop: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Icon name="check" size={16} color={T.brand} />
         <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft }}>
-          Season published · {S.weekCount || 8} weeks
+          Season published · {S.weekCount} weeks
         </Text>
       </Card>
 
@@ -642,39 +669,82 @@ function SeasonSetup() {
         </View>
       </Card>
 
+      {/* Skip weeks */}
+      {S.skipWeeks && S.skipWeeks.length > 0 && (
+        <Card variant="quiet" style={{ marginTop: 10, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+          <Icon name="calendar" size={18} color="#A0524A" />
+          <View>
+            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 2, textTransform: 'uppercase', color: T.inkSoft }}>
+              Weeks off
+            </Text>
+            <View style={{ gap: 3, marginTop: 5 }}>
+              {S.skipWeeks.map(sw => {
+                const d = new Date(sw + 'T00:00:00');
+                const end = new Date(d.getTime() + 6 * 86400000);
+                return (
+                  <Text key={sw} style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(13.5), color: T.ink, lineHeight: 19 }}>
+                    {d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – {end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  </Text>
+                );
+              })}
+            </View>
+          </View>
+        </Card>
+      )}
+
       {/* Registration */}
       <View style={{ marginTop: 22 }}>
-        <SectionLabel action={<Chip variant={teamCount >= 8 ? 'success' : 'warn'}>
-          <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(10), letterSpacing: 1.6, color: teamCount >= 8 ? '#466357' : '#7E6537' }}>{teamCount}/8 teams</Text>
+        <SectionLabel action={<Chip variant="default">
+          <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(10), letterSpacing: 1.6, color: '#466357' }}>{teamCount} {teamCount === 1 ? 'team' : 'teams'}</Text>
         </Chip>}>Registration</SectionLabel>
         <Card style={{ marginTop: 12, padding: 16 }}>
           <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14.5), color: T.inkSoft, lineHeight: 22 }}>
-            {teamCount >= 8
-              ? 'All eight teams have registered.'
-              : 'Send each team its code so paid members can join a roster.'}
+            Send each team its code so paid members can join a roster.
           </Text>
-          <View style={{ flexDirection: 'row', gap: 5, marginTop: 12 }}>
-            {Array.from({ length: 8 }, (_, i) => (
-              <View key={i} style={{ flex: 1, height: 6, borderRadius: 999, backgroundColor: i < teamCount ? T.brand : T.borderStrong }} />
-            ))}
-          </View>
         </Card>
       </View>
 
       {/* Schedule */}
-      {teamCount >= 8 && !S.scheduleFinalized && (
+      {teamCount >= 2 && !S.scheduleFinalized && (
         <ScheduleBuilder app={app} db={db} />
       )}
       {S.scheduleFinalized && (
         <ScheduleOverview db={db} />
       )}
 
+      {/* Delete season — superadmin only */}
+      {db.IS_SUPERADMIN && S.id && (
+        <View style={{ marginTop: 32, alignItems: 'center' }}>
+          <TouchableOpacity onPress={() => {
+            Alert.alert(
+              'Delete Season',
+              `Are you sure you want to delete "${S.name}"? This will permanently remove the season, all teams, matches, scores, and related data. This cannot be undone.`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete', style: 'destructive', onPress: async () => {
+                  try {
+                    await Q.deleteSeason(S.id!);
+                    setPhase('idle');
+                    setSeasonName('');
+                    setStartDate('');
+                    setSkipWeeks([]);
+                  } catch (err: any) {
+                    Alert.alert('Error', err.message || 'Failed to delete season');
+                  }
+                }},
+              ]
+            );
+          }}>
+            <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12), color: '#A0524A' }}>Delete season</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
     </ScrollView>
   );
 }
 
-function StartDatePicker({ value, onChange }: { value: string; onChange: (d: string) => void }) {
+function StartDatePicker({ value, onChange, weekCount = 8, skipWeeks = [] }: { value: string; onChange: (d: string) => void; weekCount?: number; skipWeeks?: string[] }) {
   const T = useTheme();
   const today = new Date();
 
@@ -696,9 +766,10 @@ function StartDatePicker({ value, onChange }: { value: string; onChange: (d: str
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
-  // Determine which week row is selected (the row containing the selected Monday)
+  // Highlight the full season span (weekCount play weeks + skip weeks)
   const selectedDate = value ? new Date(value + 'T00:00:00') : null;
-  const selectedWeekEnd = selectedDate ? new Date(selectedDate.getTime() + 6 * 86400000) : null;
+  const totalCalendarWeeks = weekCount + skipWeeks.length;
+  const selectedWeekEnd = selectedDate ? new Date(selectedDate.getTime() + (totalCalendarWeeks * 7 - 1) * 86400000) : null;
 
   const toIso = (day: number) =>
     `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -732,6 +803,11 @@ function StartDatePicker({ value, onChange }: { value: string; onChange: (d: str
     const mon = mondayOf(day);
     return mon.getTime() < today.getTime() - 86400000;
   };
+  const isInSkipWeek = (day: number) => {
+    const mon = mondayOf(day);
+    const iso = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, '0')}-${String(mon.getDate()).padStart(2, '0')}`;
+    return skipWeeks.includes(iso);
+  };
 
   return (
     <View>
@@ -762,19 +838,22 @@ function StartDatePicker({ value, onChange }: { value: string; onChange: (d: str
       {/* Calendar grid */}
       {Array.from({ length: cells.length / 7 }, (_, row) => {
         const weekCells = cells.slice(row * 7, row * 7 + 7);
-        const hasSelected = weekCells.some(d => d && isInSelectedWeek(d));
         return (
           <View key={row} style={{
             flexDirection: 'row',
-            backgroundColor: hasSelected ? 'rgba(27,94,107,0.10)' : 'transparent',
-            borderRadius: 8,
             marginVertical: 1,
           }}>
             {weekCells.map((day, col) => {
               const selected = day ? isInSelectedWeek(day) : false;
               const past = day ? isPast(day) : false;
-              const isStart = day ? isMonday(day) && selected : false;
-              const isEnd = day ? isSunday(day) && selected : false;
+              const skipped = day ? selected && isInSkipWeek(day) : false;
+              const isStart = day ? isMonday(day) && day === selectedDate?.getDate() && month === selectedDate?.getMonth() && year === selectedDate?.getFullYear() : false;
+              const nextDay = col < 6 ? weekCells[col + 1] : null;
+              const nextSelected = nextDay ? isInSelectedWeek(nextDay) : false;
+              const prevDay = col > 0 ? weekCells[col - 1] : null;
+              const prevSelected = prevDay ? isInSelectedWeek(prevDay) : false;
+              const isLeftEdge = selected && !prevSelected;
+              const isRightEdge = selected && !nextSelected;
               return (
                 <TouchableOpacity
                   key={col}
@@ -784,19 +863,24 @@ function StartDatePicker({ value, onChange }: { value: string; onChange: (d: str
                   style={{
                     flex: 1, alignItems: 'center', justifyContent: 'center',
                     paddingVertical: 8,
-                    backgroundColor: isStart ? T.brand : 'transparent',
-                    borderTopLeftRadius: isStart ? 8 : 0,
-                    borderBottomLeftRadius: isStart ? 8 : 0,
-                    borderTopRightRadius: isEnd ? 8 : 0,
-                    borderBottomRightRadius: isEnd ? 8 : 0,
+                    backgroundColor: isStart ? T.brand
+                      : skipped ? 'rgba(160,82,74,0.08)'
+                      : selected ? 'rgba(27,94,107,0.10)'
+                      : 'transparent',
+                    borderTopLeftRadius: isLeftEdge ? 8 : 0,
+                    borderBottomLeftRadius: isLeftEdge ? 8 : 0,
+                    borderTopRightRadius: isRightEdge ? 8 : 0,
+                    borderBottomRightRadius: isRightEdge ? 8 : 0,
                   }}>
                   <Text style={{
                     fontFamily: ALMA_FONTS.ui, fontSize: fs(14),
                     color: !day ? 'transparent'
                       : isStart ? T.inkOnDeep
+                      : skipped ? T.inkMute
                       : selected ? T.brand
                       : past ? T.inkMute
                       : T.ink,
+                    textDecorationLine: skipped ? 'line-through' : 'none',
                   }}>{day || ''}</Text>
                 </TouchableOpacity>
               );
@@ -814,6 +898,100 @@ function StartDatePicker({ value, onChange }: { value: string; onChange: (d: str
           </Text>
         </View>
       )}
+    </View>
+  );
+}
+
+function SkipWeeksPicker({ startDate, weekCount, skipWeeks, onChange }: { startDate: string; weekCount: number; skipWeeks: string[]; onChange: (sw: string[]) => void }) {
+  const T = useTheme();
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const start = new Date(sy, sm - 1, sd);
+  const totalSlots = weekCount + skipWeeks.length + 4; // show a few extra slots so they can add more
+
+  const weeks: { monday: string; label: string }[] = [];
+  for (let i = 0; i < totalSlots; i++) {
+    const mon = new Date(start.getTime() + i * 7 * 86400000);
+    const iso = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, '0')}-${String(mon.getDate()).padStart(2, '0')}`;
+    const sun = new Date(mon.getTime() + 6 * 86400000);
+    const label = `${mon.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${sun.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    weeks.push({ monday: iso, label });
+  }
+
+  const toggle = (monday: string) => {
+    if (skipWeeks.includes(monday)) {
+      onChange(skipWeeks.filter(w => w !== monday));
+    } else {
+      onChange([...skipWeeks, monday].sort());
+    }
+  };
+
+  // Compute play week numbers (skipping off weeks)
+  let playNum = 0;
+  const weekLabels = weeks.map(w => {
+    if (skipWeeks.includes(w.monday)) return 'Off';
+    playNum++;
+    return playNum <= weekCount ? `Week ${playNum}` : null;
+  });
+
+  return (
+    <View style={{ marginTop: 16 }}>
+      <Card style={{ padding: 16 }}>
+        <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 2, textTransform: 'uppercase', color: T.inkSoft, marginBottom: 12 }}>
+          Weeks off
+        </Text>
+        <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(13), color: T.inkSoft, lineHeight: 19, marginBottom: 14 }}>
+          Toggle any weeks the league takes a break — spring break, holidays, etc.
+        </Text>
+        <View style={{ gap: 6 }}>
+          {weeks.map((w, i) => {
+            const label = weekLabels[i];
+            if (label === null) return null; // past the season
+            const isOff = skipWeeks.includes(w.monday);
+            return (
+              <TouchableOpacity
+                key={w.monday}
+                onPress={() => toggle(w.monday)}
+                activeOpacity={0.7}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 10,
+                  paddingVertical: 10, paddingHorizontal: 12,
+                  backgroundColor: isOff ? 'rgba(160,82,74,0.06)' : T.surfaceAlt,
+                  borderRadius: 10, borderWidth: 1,
+                  borderColor: isOff ? 'rgba(160,82,74,0.25)' : T.border,
+                }}>
+                <View style={{
+                  width: 22, height: 22, borderRadius: 6,
+                  borderWidth: 1.5,
+                  borderColor: isOff ? '#A0524A' : T.borderStrong,
+                  backgroundColor: isOff ? '#A0524A' : 'transparent',
+                  alignItems: 'center', justifyContent: 'center',
+                }}>
+                  {isOff && <Icon name="x" size={12} color="#fff" strokeWidth={2.5} />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{
+                    fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12),
+                    color: isOff ? '#A0524A' : T.ink,
+                    textDecorationLine: isOff ? 'line-through' : 'none',
+                  }}>{isOff ? 'Off' : label}</Text>
+                  <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 1 }}>{w.label}</Text>
+                </View>
+                {isOff && (
+                  <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(11), color: '#A0524A' }}>No play</Text>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        {skipWeeks.length > 0 && (
+          <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Icon name="info" size={14} color={T.inkSoft} />
+            <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(12), color: T.inkSoft }}>
+              {skipWeeks.length} week{skipWeeks.length > 1 ? 's' : ''} off — season extends to {weekCount + skipWeeks.length} calendar weeks
+            </Text>
+          </View>
+        )}
+      </Card>
     </View>
   );
 }
@@ -876,7 +1054,6 @@ function TeamCodes() {
   const [adding, setAdding] = useState(false);
   const [teamName, setTeamName] = useState('');
   const [shortName, setShortName] = useState('');
-  const [homeVenue, setHomeVenue] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -885,17 +1062,16 @@ function TeamCodes() {
   const handleCreate = async () => {
     setCreating(true);
     setCreateError('');
-    const { error } = await app.createTeam(teamName.trim(), shortName.trim(), homeVenue.trim());
+    const { error } = await app.createTeam(teamName.trim(), shortName.trim(), '');
     setCreating(false);
     if (error) { setCreateError(error); return; }
     setTeamName('');
     setShortName('');
-    setHomeVenue('');
     setAdding(false);
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }}>
+    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Eyebrow>Invitations</Eyebrow>
       <SerifTitle size={24} italic style={{ marginTop: 6 }}>One code per team.</SerifTitle>
       <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: T.inkSoft, marginTop: 6, lineHeight: 21 }}>
@@ -908,7 +1084,6 @@ function TeamCodes() {
           <Eyebrow>New team</Eyebrow>
           <Field label="Team name" value={teamName} onChange={setTeamName} placeholder="e.g. Jade Sparrows" />
           <Field label="Short name" value={shortName} onChange={setShortName} placeholder="e.g. Sparrows" />
-          <Field label="Home venue" value={homeVenue} onChange={setHomeVenue} placeholder="e.g. Cherokee Town Club" />
           {createError ? <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: '#A0524A' }}>{createError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             <Button variant="secondary" fullWidth style={{ flex: 1 }} onPress={() => { setAdding(false); setCreateError(''); }}>
@@ -952,7 +1127,10 @@ function TeamCodes() {
                 <Text style={{ flex: 1, fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>
                   {n === 0 ? 'No players yet' : `${n} on the roster`}
                 </Text>
-                <Button variant="secondary" size="sm">
+                <Button variant="secondary" size="sm" onPress={() => {
+                  Clipboard.setStringAsync(codes[t.id] || '');
+                  Alert.alert('Copied', `${codes[t.id]} copied to clipboard`);
+                }}>
                   <Icon name="copy" size={13} color={T.ink} />
                   <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12), color: T.ink }}>Copy code</Text>
                 </Button>
@@ -1000,7 +1178,7 @@ function UsersByTeam() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }}>
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Eyebrow>Accounts</Eyebrow>
         <SerifTitle size={24} italic style={{ marginTop: 6 }}>Members by team.</SerifTitle>
 
@@ -1172,5 +1350,288 @@ function IconBtn({ name, onPress, danger }: { name: string; onPress: () => void;
     }}>
       <Icon name={name} size={15} color={danger ? '#A0524A' : T.inkSoft} />
     </TouchableOpacity>
+  );
+}
+
+// ── Superadmin: League Manager ───────────────────────────
+function LeagueManager() {
+  const T = useTheme();
+  const { db } = useApp();
+  const [leagues, setLeagues] = useState<any[]>([]);
+  const [leagueDetails, setLeagueDetails] = useState<Record<string, any>>({});
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [city, setCity] = useState('');
+  const [adminEmails, setAdminEmails] = useState<Record<string, string>>({});
+
+  const loadLeagues = async () => {
+    setLoading(true);
+    try {
+      const data = await Q.fetchLeagues();
+      setLeagues(data);
+      // Load details for each league
+      const details: Record<string, any> = {};
+      for (const l of data) {
+        // Fetch admins, then look up their profiles separately
+        const [adminRows, seasons] = await Promise.all([
+          supabase.from('league_admins').select('user_id').eq('league_id', l.id),
+          supabase.from('seasons').select('id, name, start_date, end_date, week_count, created_at').eq('league_id', l.id).order('created_at', { ascending: false }),
+        ]);
+        const adminUserIds = (adminRows.data || []).map((a: any) => a.user_id);
+        let admins: any[] = [];
+        if (adminUserIds.length) {
+          const { data: profiles } = await supabase.from('profiles').select('id, name, email').in('id', adminUserIds);
+          admins = (profiles || []).map(p => ({ userId: p.id, name: p.name, email: p.email }));
+        }
+
+        // Fetch teams for this league's seasons
+        const seasonIds = (seasons.data || []).map((s: any) => s.id);
+        let teamCount = 0;
+        let playerCount = 0;
+        if (seasonIds.length) {
+          const { data: teams } = await supabase.from('teams').select('id').in('season_id', seasonIds);
+          teamCount = (teams || []).length;
+          const teamIds = (teams || []).map((t: any) => t.id);
+          if (teamIds.length) {
+            const { count } = await supabase.from('team_members').select('*', { count: 'exact', head: true }).in('team_id', teamIds);
+            playerCount = count || 0;
+          }
+        }
+
+        details[l.id] = { admins, seasons: seasons.data || [], teamCount, playerCount };
+      }
+      setLeagueDetails(details);
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  };
+
+  React.useEffect(() => { loadLeagues(); }, []);
+
+  const createLeague = async () => {
+    if (!name.trim() || !city.trim()) return;
+    try {
+      await Q.createLeague(name.trim(), city.trim());
+      setName(''); setCity(''); setAdding(false);
+      loadLeagues();
+    } catch (e: any) { alert('Error: ' + (e.message || e)); }
+  };
+
+  const deleteSeason = (seasonId: string, seasonName: string) => {
+    Alert.alert('Delete Season', `Are you sure you want to delete "${seasonName}"? This will permanently remove the season, all teams, matches, scores, and related data. This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        try {
+          await Q.deleteSeason(seasonId);
+          loadLeagues();
+        } catch (e: any) { alert('Error: ' + (e.message || e)); }
+      }},
+    ]);
+  };
+
+  const deleteLeague = (leagueId: string, leagueName: string) => {
+    Alert.alert('Delete League', `Are you sure you want to delete "${leagueName}"? This will remove all seasons, teams, and data for this league. This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        try {
+          await supabase.from('leagues').delete().eq('id', leagueId);
+          loadLeagues();
+        } catch (e: any) { alert('Error: ' + (e.message || e)); }
+      }},
+    ]);
+  };
+
+  const addAdmin = async (leagueId: string) => {
+    const email = (adminEmails[leagueId] || '').trim();
+    if (!email) return;
+    try {
+      const { data } = await supabase.from('profiles').select('id').eq('email', email).single();
+      if (!data) { alert('No user found with that email'); return; }
+      await Q.addLeagueAdmin(leagueId, data.id);
+      await supabase.from('profiles').update({ role: 'admin' }).eq('id', data.id);
+      setAdminEmails(prev => ({ ...prev, [leagueId]: '' }));
+      loadLeagues();
+    } catch (e: any) { alert('Error: ' + (e.message || e)); }
+  };
+
+  const removeAdmin = async (leagueId: string, userId: string) => {
+    try {
+      await Q.removeLeagueAdmin(leagueId, userId);
+      loadLeagues();
+    } catch (e: any) { alert('Error: ' + (e.message || e)); }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <Eyebrow>Superadmin</Eyebrow>
+      <SerifTitle size={24} italic style={{ marginTop: 6 }}>Manage Leagues</SerifTitle>
+      <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: T.inkSoft, marginTop: 6, lineHeight: 21 }}>
+        Create and manage leagues. Each league runs independently with its own admin, seasons, teams, and schedule.
+      </Text>
+
+      {loading ? (
+        <View style={{ padding: 40, alignItems: 'center' }}>
+          <Text style={{ color: T.inkSoft }}>Loading leagues...</Text>
+        </View>
+      ) : (
+        <View style={{ marginTop: 18, gap: 12 }}>
+          {leagues.map(l => {
+            const d = leagueDetails[l.id] || {};
+            const isOpen = expanded === l.id;
+            const currentSeason = d.seasons?.[0];
+            return (
+              <Card key={l.id} style={{ padding: 0, overflow: 'hidden' }}>
+                {/* Header — tap to expand */}
+                <TouchableOpacity onPress={() => setExpanded(isOpen ? null : l.id)} activeOpacity={0.7}
+                  style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(18), color: T.ink }}>{l.name}</Text>
+                    <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft, marginTop: 2 }}>{l.city}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <Chip variant="default">
+                        <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(9), color: T.ink }}>{d.teamCount || 0} teams</Text>
+                      </Chip>
+                      <Chip variant="default">
+                        <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(9), color: T.ink }}>{d.playerCount || 0} players</Text>
+                      </Chip>
+                    </View>
+                  </View>
+                  <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={16} color={T.inkSoft} />
+                </TouchableOpacity>
+
+                {/* Expanded details */}
+                {isOpen && (
+                  <View style={{ borderTopWidth: 1, borderTopColor: T.border, padding: 16, gap: 16 }}>
+                    {/* Admins */}
+                    <View>
+                      <Eyebrow>League Admins</Eyebrow>
+                      {d.admins?.length ? (
+                        <View style={{ marginTop: 8, gap: 6 }}>
+                          {d.admins.map((a: any) => (
+                            <View key={a.userId} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10, backgroundColor: T.surfaceAlt, borderRadius: 10 }}>
+                              <View>
+                                <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(14), color: T.ink }}>{a.name || 'Unknown'}</Text>
+                                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{a.email}</Text>
+                              </View>
+                              <TouchableOpacity onPress={() => {
+                                Alert.alert('Remove Admin', `Remove ${a.name || a.email} as admin of ${l.name}?`, [
+                                  { text: 'Cancel', style: 'cancel' },
+                                  { text: 'Remove', style: 'destructive', onPress: () => removeAdmin(l.id, a.userId) },
+                                ]);
+                              }}>
+                                <Icon name="x" size={14} color="#A0524A" />
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+                        </View>
+                      ) : (
+                        <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(13), color: T.inkSoft, marginTop: 6 }}>No admins assigned.</Text>
+                      )}
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+                        <TextInput
+                          style={{ flex: 1, fontFamily: ALMA_FONTS.ui, fontSize: fs(13), color: T.ink, backgroundColor: T.surface, borderRadius: 8, padding: 10, borderWidth: 1, borderColor: T.border }}
+                          placeholder="Add admin by email"
+                          placeholderTextColor={T.inkMute}
+                          value={adminEmails[l.id] || ''}
+                          onChangeText={v => setAdminEmails(prev => ({ ...prev, [l.id]: v }))}
+                          autoCapitalize="none"
+                          keyboardType="email-address"
+                        />
+                        <Button variant="secondary" size="sm" onPress={() => addAdmin(l.id)}>
+                          <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12), color: T.ink }}>Add</Text>
+                        </Button>
+                      </View>
+                    </View>
+
+                    {/* Current season */}
+                    <View>
+                      <Eyebrow>Current Season</Eyebrow>
+                      {currentSeason ? (
+                        <View style={{ marginTop: 8, padding: 12, backgroundColor: T.surfaceAlt, borderRadius: 10, gap: 6 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(15), color: T.ink, flex: 1 }}>{currentSeason.name}</Text>
+                            <TouchableOpacity onPress={() => deleteSeason(currentSeason.id, currentSeason.name)}>
+                              <Icon name="x" size={14} color="#A0524A" />
+                            </TouchableOpacity>
+                          </View>
+                          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft }}>
+                            {currentSeason.start_date} → {currentSeason.end_date || 'ongoing'} · {currentSeason.week_count} weeks
+                          </Text>
+                        </View>
+                      ) : (
+                        <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(13), color: T.inkSoft, marginTop: 6 }}>No season created yet.</Text>
+                      )}
+                    </View>
+
+                    {/* Past seasons */}
+                    {d.seasons?.length > 1 && (
+                      <View>
+                        <Eyebrow>Past Seasons</Eyebrow>
+                        <View style={{ marginTop: 8, gap: 4 }}>
+                          {d.seasons.slice(1).map((s: any) => (
+                            <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, backgroundColor: T.surfaceAlt, borderRadius: 8 }}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.ink }}>{s.name}</Text>
+                                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{s.start_date}</Text>
+                              </View>
+                              <TouchableOpacity onPress={() => deleteSeason(s.id, s.name)}>
+                                <Icon name="x" size={14} color="#A0524A" />
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Delete */}
+                    <TouchableOpacity onPress={() => deleteLeague(l.id, l.name)} style={{ alignSelf: 'center', paddingVertical: 8 }}>
+                      <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12), color: '#A0524A' }}>Delete league</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </Card>
+            );
+          })}
+        </View>
+      )}
+
+      {adding ? (
+        <Card style={{ marginTop: 18, padding: 16, gap: 12 }}>
+          <Eyebrow>New league</Eyebrow>
+          <TextInput
+            style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(14), color: T.ink, backgroundColor: T.surface, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: T.border }}
+            placeholder="League name (e.g. Dallas League)"
+            placeholderTextColor={T.inkMute}
+            value={name}
+            onChangeText={setName}
+          />
+          <TextInput
+            style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(14), color: T.ink, backgroundColor: T.surface, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: T.border }}
+            placeholder="City"
+            placeholderTextColor={T.inkMute}
+            value={city}
+            onChangeText={setCity}
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button variant="primary" size="sm" onPress={createLeague}>
+              <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.inkOnDeep }}>Create</Text>
+            </Button>
+            <Button variant="ghost" size="sm" onPress={() => setAdding(false)}>
+              <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.ink }}>Cancel</Text>
+            </Button>
+          </View>
+        </Card>
+      ) : (
+        <View style={{ marginTop: 18 }}>
+          <Button variant="secondary" fullWidth onPress={() => setAdding(true)}>
+            <Icon name="plus" size={14} color={T.ink} />
+            <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.ink }}>Create new league</Text>
+          </Button>
+        </View>
+      )}
+    </ScrollView>
   );
 }

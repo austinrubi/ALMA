@@ -1,6 +1,12 @@
 import type { AlmaDB, Team, Viewer, RoleDef, RoleCaps } from '../types';
 
 export const ALMA_ROLES: Record<string, RoleDef> = {
+  superadmin: {
+    id: 'superadmin', label: 'Super Admin', chip: 'Super Admin',
+    tagline: 'ALMA administrator',
+    blurb: 'Creates leagues, assigns league admins, and oversees all operations.',
+    joinsWith: null,
+  },
   admin: {
     id: 'admin', label: 'Admin', chip: 'Admin',
     tagline: 'League operator',
@@ -22,6 +28,7 @@ export const ALMA_ROLES: Record<string, RoleDef> = {
 };
 
 export const ROLE_CAPS: Record<string, RoleCaps> = {
+  superadmin: { invitePlayers: true,  settleScores: true,  dispute: true,  proposeDates: true,  bulkPay: false, captainDocs: true,  manageRoster: true  },
   admin:   { invitePlayers: true,  settleScores: true,  dispute: true,  proposeDates: true,  bulkPay: false, captainDocs: true,  manageRoster: true  },
   captain: { invitePlayers: true,  settleScores: true,  dispute: true,  proposeDates: true,  bulkPay: true,  captainDocs: true,  manageRoster: true  },
   player:  { invitePlayers: false, settleScores: false, dispute: false, proposeDates: true,  bulkPay: false, captainDocs: false, manageRoster: false },
@@ -63,6 +70,6 @@ export function viewerOf(db: AlmaDB): Viewer {
     can: ROLE_CAPS[role] || ROLE_CAPS.player,
     isCaptain: role === 'captain',
     isPlayer: role === 'player',
-    isAdmin: role === 'admin',
+    isAdmin: role === 'admin' || role === 'superadmin',
   };
 }

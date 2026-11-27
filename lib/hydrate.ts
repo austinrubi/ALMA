@@ -1,27 +1,84 @@
-import type { AlmaDB, Person, Team, Match, Season, PlayWindow, Announcement, Document, FAQ, PaymentRecord, DuesRecord } from '../types';
+import type { AlmaDB, Person, Team, Match, Season, PlayWindow, Announcement, Document, FAQ, PaymentRecord, DuesRecord, League } from '../types';
 import * as Q from './supabase-queries';
+import { supabase } from './supabase';
 
-/** Compute the current week (1-based) from the season start date and today. */
-function computeCurrentWeek(startDate: string, weekCount: number): number {
+/** Compute the current play week (1-based), skipping off weeks. */
+function computeCurrentWeek(startDate: string, weekCount: number, skipWeeks: string[] = []): number {
   const start = new Date(startDate + 'T00:00:00');
   const now = new Date();
   const diffMs = now.getTime() - start.getTime();
-  const diffWeeks = Math.floor(diffMs / (7 * 24 * 60 * 60 * 1000));
-  return Math.max(1, Math.min(diffWeeks + 1, weekCount));
+  const calendarWeek = Math.floor(diffMs / (7 * 24 * 60 * 60 * 1000));
+  // Count how many skip weeks fall before or on the current calendar week
+  let playWeek = 0;
+  for (let cw = 0; cw <= calendarWeek; cw++) {
+    const weekMonday = new Date(start.getTime() + cw * 7 * 24 * 60 * 60 * 1000);
+    const iso = `${weekMonday.getFullYear()}-${String(weekMonday.getMonth() + 1).padStart(2, '0')}-${String(weekMonday.getDate()).padStart(2, '0')}`;
+    if (!skipWeeks.includes(iso)) playWeek++;
+  }
+  return Math.max(1, Math.min(playWeek, weekCount));
 }
 
 // Fetches all data from Supabase and returns it in the AlmaDB shape.
 // Throws on network/query errors — caller should catch and fall back.
 export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB> {
-  const [
-    season,
-    profiles,
-  ] = await Promise.all([
-    Q.fetchSeason(),
+  // Determine which season to load:
+  // 1. Check if user is a league admin → use that league's latest season
+  // 2. Check if user is on a team → use that team's season
+  // 3. Fall back to latest season globally
+  const [userSeasonId, userLeagueIds, profiles] = await Promise.all([
+    Q.fetchUserSeason(currentUserId),
+    Q.fetchUserLeagues(currentUserId),
     Q.fetchProfiles(),
   ]);
 
+  let season: any;
+  let adminLeagueId: string | null = null;
+  if (userLeagueIds.length > 0) {
+    adminLeagueId = userLeagueIds[0];
+    // User is a league admin — load their league's latest season
+    try {
+      season = await Q.fetchSeasonByLeague(adminLeagueId);
+    } catch {
+      // No season for this league yet — use a placeholder
+      season = {
+        id: null,
+        name: 'New Season',
+        start_date: new Date().toISOString().slice(0, 10),
+        end_date: '',
+        week_count: 8,
+        skip_weeks: [],
+        league_id: adminLeagueId,
+        published: false,
+        schedule_finalized: false,
+        fee: 0,
+        forfeit_points: 75,
+        week_win_bonus: 50,
+        short_handed_bonus: 15,
+        propose_by_weeks_out: 2,
+        accept_by_weeks_out: 1,
+      };
+    }
+  }
+  if (!season && userSeasonId) {
+    // User is on a team — load that team's season
+    const { data, error } = await supabase.from('seasons').select('*').eq('id', userSeasonId).single();
+    if (error) throw error;
+    season = data;
+  }
+  if (!season) {
+    // Fallback: latest season globally
+    season = await Q.fetchSeason();
+  }
+
   const seasonId = season.id;
+  const leagueId = season.league_id || adminLeagueId;
+
+  // Fetch league info
+  let LEAGUE: any = undefined;
+  if (leagueId) {
+    const { data } = await supabase.from('leagues').select('*').eq('id', leagueId).single();
+    if (data) LEAGUE = { id: data.id, name: data.name, city: data.city };
+  }
 
   const [
     playWindows,
@@ -33,7 +90,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     documents,
     faqs,
     announcements,
-  ] = await Promise.all([
+  ] = seasonId ? await Promise.all([
     Q.fetchPlayWindows(seasonId),
     Q.fetchTeams(seasonId),
     Q.fetchTeamMembers(seasonId),
@@ -43,7 +100,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     Q.fetchDocuments(),
     Q.fetchFAQs(),
     Q.fetchAnnouncements(seasonId),
-  ]);
+  ]) : [[], [], [], [], [], [], await Q.fetchDocuments(), await Q.fetchFAQs(), []] as const;
 
   // --- Build PEOPLE ---
   const PEOPLE: Record<string, Person> = {};
@@ -64,7 +121,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
 
   // Add virtual substitutes — these must also exist as profiles in Supabase
   // with fixed UUIDs so match_seats FK constraints are satisfied.
-  PEOPLE['00000000-0000-0000-0000-000000000001'] = { id: '00000000-0000-0000-0000-000000000001', name: 'The Majigan', initials: 'MJ', tile: 'joker', sub: true, note: 'Guest player · not a league member', email: '', phone: '', skill: 'Guest', area: '' };
+  PEOPLE['00000000-0000-0000-0000-000000000001'] = { id: '00000000-0000-0000-0000-000000000001', name: 'The Mahj-igan', initials: 'MJ', tile: 'joker', sub: true, note: 'Guest player · not a league member', email: '', phone: '', skill: 'Guest', area: '' };
   PEOPLE['00000000-0000-0000-0000-000000000002'] = { id: '00000000-0000-0000-0000-000000000002', name: 'Bob', initials: 'B', tile: 'blank', sub: true, note: 'Empty seat · three at the table', email: '', phone: '', skill: '-', area: '' };
 
   // --- Build TEAMS ---
@@ -86,7 +143,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
       name: t.name,
       shortName: t.short_name,
       captains,
-      divisionId: 'div-atl',
+      divisionId: LEAGUE?.id || 'div-atl',
       points: t.points || 0,
       prev: t.prev_rank_change || 0,
       home: t.home_venue || '',
@@ -157,13 +214,14 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     if (sa.note) slotAvail[sa.user_id][`w${sa.week}-${sa.slot_id}-note`] = sa.note;
   }
 
+  const skipWeeks: string[] = season.skip_weeks || [];
   const SEASON: Season = {
     id: season.id,
     name: season.name,
     startDate: season.start_date,
     endDate: season.end_date,
     weekCount: season.week_count,
-    currentWeek: computeCurrentWeek(season.start_date, season.week_count),
+    currentWeek: computeCurrentWeek(season.start_date, season.week_count, skipWeeks),
     fee: Number(season.fee),
     forfeitPoints: season.forfeit_points,
     weekWinBonus: season.week_win_bonus,
@@ -171,6 +229,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     proposeByWeeksOut: 2,
     acceptByWeeksOut: 1,
     playWindows: pw,
+    skipWeeks,
     published: season.published,
     scheduleFinalized: season.schedule_finalized ?? false,
     awayRoster: Object.fromEntries(
@@ -205,14 +264,24 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
   const FAQS: FAQ[] = faqs.map(f => ({
     id: f.id,
     cat: f.category,
-    q: f.question,
-    a: f.answer,
+    q: (f.question || '').replace(/\s+/g, ' ').trim(),
+    a: (f.answer || '')
+      // First collapse ALL whitespace (including newlines) into single spaces
+      .replace(/\s+/g, ' ')
+      .trim()
+      // Re-insert newlines before numbered items and bullets
+      .replace(/ (\d+)\.\s/g, '\n$1. ')
+      .replace(/ [•·]\s/g, '\n• ')
+      // Clean up leading newline if the text starts with a number/bullet
+      .replace(/^\n/, ''),
   }));
 
-  // --- Recalculate team points from match results (including weekly winner bonus) ---
+  // --- Recalculate team points from regular season matches only (exclude playoffs) ---
+  const playoffWeek = season.week_count;
+  const regularMatches = MATCHES.filter(m => m.week < playoffWeek);
   const teamPts: Record<string, number> = {};
   for (const t of TEAMS) teamPts[t.id] = 0;
-  for (const m of MATCHES) {
+  for (const m of regularMatches) {
     if (m.status === 'final' && m.result) {
       teamPts[m.home] = (teamPts[m.home] || 0) + m.result.home;
       teamPts[m.away] = (teamPts[m.away] || 0) + m.result.away;
@@ -222,7 +291,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
   const weekWinBonus = season.week_win_bonus || 0;
   if (weekWinBonus > 0) {
     const weekMatchups: Record<string, { home: string; away: string; homeWins: number; awayWins: number; allFinal: boolean }> = {};
-    for (const m of MATCHES) {
+    for (const m of regularMatches) {
       const key = `${m.week}-${m.home}-${m.away}`;
       if (!weekMatchups[key]) weekMatchups[key] = { home: m.home, away: m.away, homeWins: 0, awayWins: 0, allFinal: true };
       const wm = weekMatchups[key];
@@ -249,9 +318,12 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
 
   // --- Determine roles ---
   const currentProfile = profiles.find(p => p.id === currentUserId);
+  const isSuperAdmin = currentProfile?.is_superadmin === true;
+  const isLeagueAdmin = userLeagueIds.length > 0;
   // Check if user is a captain via team_members (more authoritative than profile.role)
   const isTeamCaptain = teamMembers.some(tm => tm.user_id === currentUserId && tm.team_role === 'captain');
-  const currentRole = currentProfile?.role === 'admin' ? 'admin'
+  const currentRole = isSuperAdmin ? 'superadmin'
+    : (currentProfile?.role === 'admin' || isLeagueAdmin) ? 'admin'
     : isTeamCaptain ? 'captain'
     : currentProfile?.role || 'player';
 
@@ -262,7 +334,8 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
   const playerUser = playerTeam ? currentUserId : (TEAMS[0]?.roster.find(uid => !TEAMS[0].captains.includes(uid)) || currentUserId);
 
   return {
-    DIVISIONS: [{ id: 'div-atl', name: 'Atlanta League', region: 'Atlanta' }],
+    LEAGUE,
+    DIVISIONS: [{ id: LEAGUE?.id || 'div-atl', name: LEAGUE?.name || 'Atlanta League', region: LEAGUE?.city || 'Atlanta' }],
     PEOPLE,
     TEAMS,
     MATCHES,
@@ -280,5 +353,7 @@ export async function hydrateFromSupabase(currentUserId: string): Promise<AlmaDB
     SUBSTITUTES: ['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'],
     ROLE: currentRole,
     DUES_PAID: currentProfile?.dues_paid ?? false,
+    IS_SUPERADMIN: isSuperAdmin,
+    LEAGUE_ADMIN_IDS: userLeagueIds,
   };
 }

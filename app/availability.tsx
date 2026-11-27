@@ -81,10 +81,6 @@ export default function AvailabilityScreen() {
                     alignItems: 'center', gap: 3,
                   }}>
                     <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(13), color: on ? T.inkOnDeep : T.ink }}>{w}</Text>
-                    {(() => {
-                      const dl = weekPlayDatesLabel(db, w);
-                      return dl ? <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(7.5), color: on ? 'rgba(239,234,217,0.7)' : T.inkMute }}>{dl}</Text> : null;
-                    })()}
                     <View style={{
                       width: 5, height: 5, borderRadius: 999,
                       backgroundColor: done

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, TextInput, ActivityIndicator, Animated, Dimensions } from 'react-native';
+import { View, ScrollView, Text, TouchableOpacity, TextInput, ActivityIndicator, Animated, Dimensions, Alert } from 'react-native';
+import { BgLogo } from '../../components/BgLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
 import { useApp } from '../../lib/AppContext';
 import { weekPlayDatesLabel, weeklySlots, weekSlotId, slotAvailabilityOf, slotLabel, slotHours } from '../../lib/availability';
 import { isCaptainOf } from '../../lib/roles';
+import * as Q from '../../lib/supabase-queries';
 import { Header } from '../../components/Header';
 import { WeekStrip } from '../../components/WeekStrip';
 import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Avatar, Watercolor, Icon, Button } from '../../components/ui';
@@ -80,20 +82,36 @@ export default function ScheduleScreen() {
   };
 
   // Playoffs logic
-  const playoffWeek = db.SEASON.weekCount || 8;
+  const playoffWeek = db.SEASON.weekCount;
   const isPlayoffs = week === playoffWeek;
   const regularMatches = db.MATCHES.filter((m: any) => m.week < playoffWeek);
   const allRegularScored = regularMatches.length > 0 && regularMatches.every((m: any) => m.status === 'final');
-  const playoffRanked = isPlayoffs ? [...db.TEAMS].sort((a, b) => b.points - a.points) : [];
+  const playoffRanked = [...db.TEAMS].sort((a, b) => b.points - a.points);
   const playoffTop2 = playoffRanked.slice(0, 2);
-  const myTeamInPlayoffs = isPlayoffs && playoffTop2.some(t => t.id === myTeam.id);
-  // Show normal schedule content only for regular weeks, or for playoff teams after all scores are in
+  const myTeamInPlayoffs = playoffTop2.some(t => t.id === myTeam.id);
+  const playoffMatches = db.MATCHES.filter((m: any) => m.week === playoffWeek);
+  const allPlayoffScored = playoffMatches.length > 0 && playoffMatches.every((m: any) => m.status === 'final');
+
+  // Auto-create playoff matches when all regular scores are in
+  const playoffCreatedRef = useRef(false);
+  useEffect(() => {
+    if (allRegularScored && playoffTop2.length === 2 && !playoffMatches.length && !playoffCreatedRef.current && db.SEASON.id) {
+      playoffCreatedRef.current = true;
+      Q.createPlayoffMatches(db.SEASON.id, playoffWeek, playoffTop2[0].id, playoffTop2[1].id)
+        .then(() => { playoffCreatedRef.current = false; })
+        .catch(err => { console.error('Failed to create playoff matches:', err); playoffCreatedRef.current = false; });
+    }
+  }, [allRegularScored, playoffMatches.length]);
+
+  // Show normal schedule content only for regular weeks, or for playoff teams after celebration dismissed
   const showScheduleContent = !isPlayoffs || (allRegularScored && myTeamInPlayoffs && playoffCelebrationDismissed);
   // For playoff teams, show celebration first, then schedule below it
   const showPlayoffMatchup = isPlayoffs && allRegularScored && myTeamInPlayoffs;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: T.appBg }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
+    <View style={{ flex: 1, backgroundColor: T.appBg }}>
+    <BgLogo />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
       <Header title="Schedule" large />
 
       <View style={{ paddingHorizontal: 18 }}>
@@ -118,13 +136,15 @@ export default function ScheduleScreen() {
               </Text>
             </Card>
           </View>
+        ) : allPlayoffScored ? (
+          <ChampionCelebration playoffMatches={playoffMatches} db={db} seasonName={db.SEASON.name} router={router} />
         ) : (
-          !(myTeamInPlayoffs && playoffCelebrationDismissed) && (
+          !playoffCelebrationDismissed && (
             <PlayoffCelebration
               top2={playoffTop2}
               seasonName={db.SEASON.name}
               isParticipant={myTeamInPlayoffs}
-              onDismiss={myTeamInPlayoffs ? () => setPlayoffCelebrationDismissed(true) : undefined}
+              onDismiss={() => setPlayoffCelebrationDismissed(true)}
             />
           )
         )
@@ -134,7 +154,7 @@ export default function ScheduleScreen() {
       {showScheduleContent && !!matches.length && (
         <View style={{ paddingHorizontal: 18, paddingTop: 18 }}>
           <Card variant="quiet" style={{ padding: 16 }}>
-            <Eyebrow>{isHome ? 'Home match' : 'Away match'} {`\u00B7 ${week === (db.SEASON.weekCount || 8) ? 'Playoffs' : `Week ${week}`}`}{(() => { const dl = weekPlayDatesLabel(db, week); return dl ? ` \u00B7 ${dl}` : ''; })()}</Eyebrow>
+            <Eyebrow>{isHome ? 'Home match' : 'Away match'} {`\u00B7 ${week === (db.SEASON.weekCount) ? 'Playoffs' : `Week ${week}`}`}{(() => { const dl = weekPlayDatesLabel(db, week); return dl ? ` \u00B7 ${dl}` : ''; })()}</Eyebrow>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
               <View>
                 <TappableTeamName db={db} teamId={myTeam.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(18), letterSpacing: 3, textTransform: 'uppercase', color: T.ink }}>{myTeam.shortName}</TappableTeamName>
@@ -168,8 +188,8 @@ export default function ScheduleScreen() {
         <AwayRosterInline db={db} myTeam={myTeam} week={week} app={app} matches={matches} />
       )}
 
-      {/* Away captain: substitutes (Bob / Majigan) — captain can seat these directly */}
-      {showScheduleContent && !!matches.length && !isHome && isCaptain && matchProposed && (() => {
+      {/* Substitutes (Bob / Mahj-igan) — any eligible player can seat these */}
+      {showScheduleContent && !!matches.length && !isHome && matchProposed && (() => {
         const subItems = SUBS.filter((uid: string) => !seatOf[uid]);
         if (!subItems.length && !picked) return null;
         return (
@@ -202,29 +222,34 @@ export default function ScheduleScreen() {
                 <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(14), color: T.inkSoft, padding: 6 }}>All substitutes are seated.</Text>
               )}
               <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
-                {picked ? 'Now tap an open seat below.' : 'Use The Majigan for a guest, or Bob for an empty seat.'}
+                {picked ? 'Now tap an open seat below.' : 'Use The Mahj-igan for a guest, or Bob for an empty seat.'}
               </Text>
             </Card>
           </View>
         );
       })()}
 
-      {/* HOME captain bench — pick a player, then tap a seat to place them */}
-      {showScheduleContent && !!matches.length && isHome && isCaptain && (() => {
-        if (!bench.length && !picked) return null;
+      {/* HOME bench — visible to all, only captains can pick players */}
+      {showScheduleContent && !!matches.length && isHome && (() => {
+        // Split bench into real players and subs
+        const realBench = eligible.filter((uid: string) => !seatOf[uid] && !SUBS.includes(uid));
+        const subBench = SUBS.filter((uid: string) => !seatOf[uid]);
+        if (!realBench.length && !subBench.length && !picked) return null;
         return (
           <View style={{ paddingHorizontal: 18, paddingTop: 16 }}>
-            <Eyebrow>Seat players</Eyebrow>
+            <Eyebrow>{isCaptain ? 'Seat players' : 'Player roster'}</Eyebrow>
             <Card variant="quiet" style={{ marginTop: 8, padding: 12 }}>
-              {bench.length ? (
+              {realBench.length || subBench.length ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {bench.map((uid: string) => {
+                  {[...realBench, ...subBench].map((uid: string) => {
                     const p = db.PEOPLE[uid];
                     if (!p) return null;
+                    const isSub = SUBS.includes(uid);
+                    const canPick = isCaptain || isSub; // captains pick anyone, all players can pick subs
                     const on = picked === uid;
                     const played = matchCounts[uid] || 0;
                     return (
-                      <TouchableOpacity key={uid} onPress={() => setPicked(on ? null : uid)} activeOpacity={0.7}
+                      <TouchableOpacity key={uid} onPress={() => canPick ? setPicked(on ? null : uid) : null} activeOpacity={canPick ? 0.7 : 1}
                         style={{
                           flexDirection: 'row', alignItems: 'center', gap: 8,
                           paddingVertical: 7, paddingHorizontal: 10, paddingLeft: 7, borderRadius: 999,
@@ -280,7 +305,9 @@ export default function ScheduleScreen() {
                 );
               })()}
               <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
-{picked ? 'Now tap an open seat below. The number on each player shows how many matches they\'ve played so far.' : 'Tap a player, then tap an open seat. The number on each player shows how many matches they\'ve played so far.'}
+{isCaptain
+  ? (picked ? 'Now tap an open seat below. The number on each player shows how many matches they\'ve played so far.' : 'Tap a player, then tap an open seat. The number on each player shows how many matches they\'ve played so far.')
+  : 'Your captain assigns players to tables. You can add Bob or The Mahj-igan to an open seat.'}
               </Text>
             </Card>
           </View>
@@ -329,11 +356,27 @@ export default function ScheduleScreen() {
                   </Text>
                 </View>
                 {locked && m.result && (
-                  <Chip variant={((m.home === myTeam.id ? m.result.home : m.result.away) > (m.home === myTeam.id ? m.result.away : m.result.home)) ? 'success' : 'danger'}>
-                    <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(10), letterSpacing: 1.6,
-                      color: ((m.home === myTeam.id ? m.result.home : m.result.away) > (m.home === myTeam.id ? m.result.away : m.result.home)) ? '#466357' : '#7B3E38',
-                    }}>{m.home === myTeam.id ? m.result.home : m.result.away} – {m.home === myTeam.id ? m.result.away : m.result.home}</Text>
-                  </Chip>
+                  <TouchableOpacity onPress={() => {
+                    const shb = db.SEASON.shortHandedBonus || 15;
+                    const hTeam = homeTeamObj?.shortName || 'Home';
+                    const aTeam = db.TEAMS.find((t: any) => t.id === m.away)?.shortName || 'Away';
+                    let breakdown = `${hTeam}: ${m.result.home}\n${aTeam}: ${m.result.away}`;
+                    if (m.shortHanded) {
+                      const bobTeam = m.shortHanded === 'home' ? hTeam : aTeam;
+                      const bonusTeam = m.shortHanded === 'home' ? aTeam : hTeam;
+                      breakdown += `\n\n${bobTeam} played with Bob\n+${shb} bonus to ${bonusTeam}`;
+                    }
+                    if (m.enteredBy) {
+                      breakdown += `\n\nLogged by ${db.PEOPLE[m.enteredBy]?.name?.split(' ')[0] || 'Unknown'}`;
+                    }
+                    Alert.alert('Score Breakdown', breakdown);
+                  }}>
+                    <Chip variant={((m.home === myTeam.id ? m.result.home : m.result.away) > (m.home === myTeam.id ? m.result.away : m.result.home)) ? 'success' : 'danger'}>
+                      <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(10), letterSpacing: 1.6,
+                        color: ((m.home === myTeam.id ? m.result.home : m.result.away) > (m.home === myTeam.id ? m.result.away : m.result.home)) ? '#466357' : '#7B3E38',
+                      }}>{m.home === myTeam.id ? m.result.home : m.result.away} – {m.home === myTeam.id ? m.result.away : m.result.home}</Text>
+                    </Chip>
+                  </TouchableOpacity>
                 )}
                 {imHere && !locked && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(9), color: T.brand, letterSpacing: 1.2, textTransform: 'uppercase' }}>Your table</Text>}
                 <Icon name={expanded === m.id ? 'chevronDown' : 'chevronRight'} size={16} color={T.inkSoft} />
@@ -348,9 +391,12 @@ export default function ScheduleScreen() {
                     {mySeats.map((uid, i) => {
                       const p = uid ? db.PEOPLE[uid] : null;
                       const isMe = uid === V.uid;
-                      // Home captain can seat any picked player; away captain can seat subs (Bob/Majigan)
+                      // Captain can seat anyone; any player can seat subs (Bob/Mahj-igan)
                       const pickedIsSub = picked && SUBS.includes(picked);
-                      const canTap = !locked && isCaptain && picked && !p && (isHome || (pickedIsSub && !!m.plan?.when && homeFullySeated));
+                      const canTap = !locked && picked && !p && (
+                        (isHome && (isCaptain || pickedIsSub)) ||
+                        (!isHome && pickedIsSub && !!m.plan?.when && homeFullySeated)
+                      );
                       return (
                         <TouchableOpacity key={i} activeOpacity={0.7}
                           onPress={() => {
@@ -453,7 +499,23 @@ export default function ScheduleScreen() {
         </View>
       )}
     </ScrollView>
+    </View>
   );
+}
+
+/** Format a match date string into a friendly display like "Tue 10/14 10:00 AM" */
+function fmtMatchDate(when: string): string {
+  if (!when) return 'Not set';
+  // Strip any non-date prefix (e.g. "df" prefix bug)
+  const cleaned = when.replace(/^[^0-9T]*/i, '');
+  const d = new Date(cleaned);
+  if (isNaN(d.getTime())) {
+    // Try parsing as-is
+    const d2 = new Date(when);
+    if (isNaN(d2.getTime())) return when; // give up, show raw
+    return d2.toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  return d.toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, router }: any) {
@@ -475,7 +537,9 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
   const [hour, setHour] = useState(() => {
     if (!m.plan?.when) return 10;
     const parsed = new Date(m.plan.when);
-    return isNaN(parsed.getTime()) ? 10 : parsed.getHours();
+    if (isNaN(parsed.getTime())) return 10;
+    const h = parsed.getHours();
+    return h < 9 ? 9 : h > 13 ? 13 : h; // clamp to 9 AM – 1 PM
   });
   const [minute, setMinute] = useState(() => {
     if (!m.plan?.when) return 0;
@@ -508,10 +572,7 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
             <View style={{ backgroundColor: T.surfaceTint, borderRadius: 10, padding: 12, gap: 4 }}>
               <Eyebrow>Scheduled</Eyebrow>
               <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(15), color: T.ink }}>
-                {(() => {
-                  const d = new Date(m.plan.when);
-                  return isNaN(d.getTime()) ? m.plan.when : d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-                })()}
+                {fmtMatchDate(m.plan.when)}
               </Text>
               {m.plan.where ? <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkSoft }}>{m.plan.where}</Text> : null}
             </View>
@@ -580,9 +641,9 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
                     <View>
                       <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 1.6, textTransform: 'uppercase', color: T.inkSoft, marginBottom: 8 }}>Time</Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                        {/* Hour */}
+                        {/* Hour — restricted to 9 AM – 1 PM */}
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <TouchableOpacity onPress={() => setHour(h => (h + 23) % 24)}
+                          <TouchableOpacity onPress={() => setHour(h => h <= 9 ? 13 : h - 1)}
                             style={{ width: 32, height: 32, borderRadius: 999, backgroundColor: T.surfaceAlt, borderWidth: 1, borderColor: T.border, alignItems: 'center', justifyContent: 'center' }}>
                             <Icon name="chevronLeft" size={14} color={T.inkSoft} />
                           </TouchableOpacity>
@@ -591,7 +652,7 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
                               {hour === 0 ? 12 : hour > 12 ? hour - 12 : hour}
                             </Text>
                           </View>
-                          <TouchableOpacity onPress={() => setHour(h => (h + 1) % 24)}
+                          <TouchableOpacity onPress={() => setHour(h => h >= 13 ? 9 : h + 1)}
                             style={{ width: 32, height: 32, borderRadius: 999, backgroundColor: T.surfaceAlt, borderWidth: 1, borderColor: T.border, alignItems: 'center', justifyContent: 'center' }}>
                             <Icon name="chevronRight" size={14} color={T.inkSoft} />
                           </TouchableOpacity>
@@ -616,11 +677,10 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
                           </TouchableOpacity>
                         </View>
 
-                        {/* AM/PM toggle */}
-                        <TouchableOpacity onPress={() => setHour(h => (h + 12) % 24)} activeOpacity={0.7}
-                          style={{ backgroundColor: T.surfaceAlt, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: T.border }}>
+                        {/* AM/PM label (fixed — matches are 9 AM – 1 PM) */}
+                        <View style={{ backgroundColor: T.surfaceAlt, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: T.border }}>
                           <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.ink }}>{hour < 12 ? 'AM' : 'PM'}</Text>
-                        </TouchableOpacity>
+                        </View>
                       </View>
                     </View>
 
@@ -666,9 +726,25 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
                 </View>
               ) : (
                 <Button variant="primary" size="sm" disabled={!selectedDate} onPress={() => {
-                  app.setMatchPlan(m.id, { when: buildWhenString(selectedDate, hour, minute), where: whereVal });
-                  setSaved(true);
-                  setTimeout(() => setSaved(false), 2000);
+                  const oppSide = isHome ? 'away' : 'home';
+                  const oppSeated = (m.seats[oppSide] || []).filter(Boolean).length > 0;
+                  const doSave = () => {
+                    app.setMatchPlan(m.id, { when: buildWhenString(selectedDate, hour, minute), where: whereVal });
+                    setSaved(true);
+                    setTimeout(() => setSaved(false), 2000);
+                  };
+                  if (oppSeated && m.plan?.when) {
+                    Alert.alert(
+                      'Confirm Change',
+                      'Once the opposing team is seated, match details cannot be changed unless the other team has agreed. Have you spoken to the other team?',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Yes, Update', onPress: doSave },
+                      ]
+                    );
+                  } else {
+                    doSave();
+                  }
                 }}>
                   <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.inkOnDeep }}>
                     {m.plan?.when ? 'Update' : 'Propose'}
@@ -687,6 +763,11 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
               <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(24), color: T.ink }}>
                 {m.result.home} – {m.result.away}
               </Text>
+              {m.shortHanded && (
+                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: '#C4A44E', marginTop: 2 }}>
+                  {db.TEAMS.find((t: any) => t.id === (m.shortHanded === 'home' ? m.home_team_id || m.home : m.away_team_id || m.away))?.shortName || (m.shortHanded === 'home' ? 'Home' : 'Away')} played with Bob · +{db.SEASON.shortHandedBonus || 15} bonus to opponent
+                </Text>
+              )}
               {m.enteredBy && (
                 <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>
                   Logged by {db.PEOPLE[m.enteredBy]?.name?.split(' ')[0] || 'Unknown'}
@@ -698,7 +779,7 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
           {/* Match detail link */}
           <TouchableOpacity onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.id } })}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 4 }}>
-            <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12), color: T.brand }}>Match details</Text>
+            <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(12), color: T.brand }}>Match details / Log scores</Text>
             <Icon name="chevronRight" size={14} color={T.brand} />
           </TouchableOpacity>
         </View>
@@ -948,6 +1029,93 @@ function PlayoffConfetti() {
           opacity: 0.85,
         }} />
       ))}
+    </View>
+  );
+}
+
+function ChampionCelebration({ playoffMatches, db, seasonName, router }: { playoffMatches: any[]; db: any; seasonName: string; router: any }) {
+  const T = useTheme();
+  const fadeIn = useRef(new Animated.Value(0)).current;
+  const scaleUp = useRef(new Animated.Value(0.8)).current;
+
+  // Determine winner by total points
+  const homeId = playoffMatches[0]?.home;
+  const awayId = playoffMatches[0]?.away;
+  let homeTotal = 0, awayTotal = 0;
+  for (const m of playoffMatches) {
+    if (m.result) { homeTotal += m.result.home; awayTotal += m.result.away; }
+  }
+  const homeWon = homeTotal >= awayTotal;
+  const champion = db.TEAMS.find((t: any) => t.id === (homeWon ? homeId : awayId));
+  const runnerUp = db.TEAMS.find((t: any) => t.id === (homeWon ? awayId : homeId));
+  const champPts = homeWon ? homeTotal : awayTotal;
+  const runnerPts = homeWon ? awayTotal : homeTotal;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeIn, { toValue: 1, duration: 1000, useNativeDriver: true }),
+      Animated.spring(scaleUp, { toValue: 1, tension: 30, friction: 7, useNativeDriver: true, delay: 400 }),
+    ]).start();
+  }, []);
+
+  return (
+    <View style={{ marginHorizontal: 18, marginTop: 18, borderRadius: 20, overflow: 'hidden', backgroundColor: FINALE_BG, position: 'relative' }}>
+      <PlayoffConfetti />
+      <View style={{ padding: 28, alignItems: 'center' }}>
+        <Animated.View style={{
+          width: 90, height: 90, borderRadius: 999,
+          backgroundColor: 'rgba(183,151,104,0.25)', borderWidth: 2, borderColor: 'rgba(183,151,104,0.8)',
+          alignItems: 'center', justifyContent: 'center',
+          opacity: fadeIn, transform: [{ scale: scaleUp }],
+        }}>
+          <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(38), color: '#E8CFA4' }}>🏆</Text>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, marginTop: 16 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10), letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(239,234,217,0.7)', textAlign: 'center' }}>
+            {seasonName} · Champions
+          </Text>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, transform: [{ scale: scaleUp }], marginTop: 10 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(24), letterSpacing: 3, textTransform: 'uppercase', color: '#E8CFA4', textAlign: 'center' }}>
+            {champion?.name || 'Champions'}
+          </Text>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, marginTop: 14 }}>
+          <View style={{
+            borderRadius: 14, backgroundColor: 'rgba(239,234,217,0.08)',
+            borderWidth: 1, borderColor: 'rgba(239,234,217,0.20)',
+            paddingVertical: 14, paddingHorizontal: 20,
+          }}>
+            <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(20), color: '#EFEAD9', textAlign: 'center' }}>
+              {champPts} – {runnerPts}
+            </Text>
+            <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(13), color: 'rgba(239,234,217,0.6)', textAlign: 'center', marginTop: 4 }}>
+              vs. {runnerUp?.shortName || 'Runner-up'}
+            </Text>
+          </View>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, marginTop: 18 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.serif, fontSize: fs(14), color: 'rgba(239,234,217,0.7)', textAlign: 'center', lineHeight: 22 }}>
+            Congratulations to {champion?.shortName} on winning the {seasonName} championship! Thank you to every team for a great season. Contact your league admin to find out when the next season begins.
+          </Text>
+        </Animated.View>
+
+        <Animated.View style={{ opacity: fadeIn, marginTop: 16 }}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/standings')} style={{
+            backgroundColor: 'rgba(239,234,217,0.15)', borderWidth: 1,
+            borderColor: 'rgba(239,234,217,0.35)', borderRadius: 999,
+            paddingVertical: 10, paddingHorizontal: 24,
+          }}>
+            <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: '#EFEAD9' }}>
+              View standings
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
     </View>
   );
 }

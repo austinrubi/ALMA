@@ -11,7 +11,7 @@ interface WeekStripProps {
 
 export function WeekStrip({ db, week, onChange }: WeekStripProps) {
   const T = useTheme();
-  const weeks = Array.from({ length: db.SEASON.weekCount || 8 }, (_, i) => i + 1);
+  const weeks = Array.from({ length: db.SEASON.weekCount }, (_, i) => i + 1);
 
   return (
     <View style={{ flexDirection: 'row', gap: 5, paddingTop: 4 }}>
@@ -30,7 +30,7 @@ export function WeekStrip({ db, week, onChange }: WeekStripProps) {
             alignItems: 'center',
             gap: 2,
           }}>
-            {w === (db.SEASON.weekCount || 8) ? (
+            {w === (db.SEASON.weekCount) ? (
                 <Text style={{
                   fontFamily: ALMA_FONTS.display, fontSize: fs(10),
                   letterSpacing: 1.5, color: on ? T.inkOnDeep : T.ink,

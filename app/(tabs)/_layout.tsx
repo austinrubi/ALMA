@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View, Text } from 'react-native';
+import { View, Text, Image, StyleSheet } from 'react-native';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
 import { Icon } from '../../components/ui';
 

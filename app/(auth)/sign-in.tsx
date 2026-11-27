@@ -192,7 +192,7 @@ export default function SignInScreen() {
                 const result = await app.signInWithEmail(email, password);
                 setLoading(false);
                 if (result.error) setAuthError(result.error);
-                else router.replace(result.role === 'admin' ? '/admin' : '/(tabs)');
+                else router.replace(result.role === 'admin' || result.role === 'superadmin' ? '/admin' : '/(tabs)');
               }}>
                 <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.inkOnDeep }}>{loading ? 'Signing in\u2026' : 'Log in'}</Text>
               </Button>

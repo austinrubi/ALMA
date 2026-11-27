@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, ScrollView, Text, Image, ActivityIndicator } from 'react-native';
+import { BgLogo } from '../../components/BgLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -8,6 +9,18 @@ import { viewerOf, teamOf, isCaptainOf } from '../../lib/roles';
 import { Header } from '../../components/Header';
 import { Card, Eyebrow, DisplayCaps, SerifTitle, Chip, Watercolor, Icon, Button } from '../../components/ui';
 import { TappableTeamName } from '../../components/TeamPeekModal';
+
+function fmtMatchDate(when: string): string {
+  if (!when) return 'Not set';
+  const cleaned = when.replace(/^[^0-9T]*/i, '');
+  const d = new Date(cleaned);
+  if (isNaN(d.getTime())) {
+    const d2 = new Date(when);
+    if (isNaN(d2.getTime())) return when;
+    return d2.toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  return d.toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
 
 export default function HomeScreen() {
   const T = useTheme();
@@ -39,7 +52,9 @@ export default function HomeScreen() {
     && (m.seats.home || []).filter(Boolean).length >= 2 && (m.seats.away || []).filter(Boolean).length >= 2);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: T.appBg }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
+    <View style={{ flex: 1, backgroundColor: T.appBg }}>
+    <BgLogo />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
       <Header
         eyebrow={`${db.SEASON.name} \u00B7 Week ${week} of ${db.SEASON.weekCount}`}
         title={me?.name?.split(' ')[0] || 'Home'}
@@ -72,7 +87,7 @@ export default function HomeScreen() {
 
               <View style={{ marginTop: 18, gap: 7 }}>
                 <InfoRow icon="clock" color={T.inkOnDeep}>
-                  {(myMatch.plan?.when) || 'Time not set yet'}
+                  {myMatch.plan?.when ? fmtMatchDate(myMatch.plan.when) : 'Time not set yet'}
                 </InfoRow>
                 <InfoRow icon="pin" color={myMatch.plan?.where ? T.inkOnDeep : 'rgba(239,234,217,0.7)'}>
                   {myMatch.plan?.where || 'Place not set yet'}
@@ -154,7 +169,7 @@ export default function HomeScreen() {
 
       {/* Upcoming matches — next 2 weeks */}
       {(() => {
-        const upcomingWeeks = [week + 1, week + 2].filter(w => w <= (db.SEASON.weekCount || 8));
+        const upcomingWeeks = [week + 1, week + 2].filter(w => w <= (db.SEASON.weekCount));
         if (!upcomingWeeks.length) return null;
         const upcoming = upcomingWeeks.map(w => {
           const wMatches = db.MATCHES.filter(m => m.week === w && (m.home === myTeam.id || m.away === myTeam.id));
@@ -198,7 +213,7 @@ export default function HomeScreen() {
                     </Text>
                     {matchDate ? (
                       <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 2 }}>
-                        {(() => { const d = new Date(matchDate); return isNaN(d.getTime()) ? matchDate : d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); })()}
+                        {fmtMatchDate(matchDate)}
                       </Text>
                     ) : (
                       <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkMute, marginTop: 2 }}>Date not proposed yet</Text>
@@ -229,6 +244,7 @@ export default function HomeScreen() {
         </Card>
       </View>
     </ScrollView>
+    </View>
   );
 }
 

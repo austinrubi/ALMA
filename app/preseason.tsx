@@ -55,7 +55,7 @@ export default function PreseasonScreen() {
             </Text>
           </View>
           <PreRow label="Season opens" value={`${fmtLong}, ${fmtYear}`} />
-          <PreRow label="Length" value={`${S.weekCount || 8} weeks · one match a week`} />
+          <PreRow label="Length" value={`${S.weekCount} weeks · one match a week`} />
           <PreRow label="Format" value="Four to a table · cumulative scoring" />
         </Card>
 

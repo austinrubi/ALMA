@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, ScrollView, Text, TextInput } from 'react-native';
+import { View, ScrollView, Text, TextInput, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme, ALMA_FONTS , fs } from '../../lib/theme';
@@ -37,9 +37,16 @@ export default function ScoreEntryScreen() {
 
   const submit = () => {
     if (forfeit) { app.logForfeit(match.id, forfeit, V.uid); setStep('done'); return; }
-    if (editing) app.editScore(match.id, { home: hs, away: as_ }, V.uid);
-    else app.logScore(match.id, { home: hs, away: as_ }, V.uid);
-    if (shortHanded) app.logShortHanded(match.id, shortHanded, V.uid);
+    // Apply short-handed bonus directly to the submitted score
+    let finalHome = hs;
+    let finalAway = as_;
+    if (shortHanded) {
+      // bonus goes to the OPPOSITE side (the full team)
+      if (shortHanded === 'home') finalAway += shb;
+      else finalHome += shb;
+    }
+    if (editing) app.editScore(match.id, { home: finalHome, away: finalAway }, V.uid, shortHanded || undefined);
+    else app.logScore(match.id, { home: finalHome, away: finalAway }, V.uid, shortHanded || undefined);
     setStep('done');
   };
 
@@ -64,7 +71,7 @@ export default function ScoreEntryScreen() {
               {forfeit
                 ? `${(forfeit === 'home' ? home : away).shortName} forfeited.\n${fp} points to ${(forfeit === 'home' ? away : home).shortName}.`
                 : shortHanded
-                ? `${hs} \u2013 ${as_} is on the books.\n+${shb} bonus to ${(shortHanded === 'home' ? away : home).shortName} for showing up with both players.`
+                ? `${shortHanded === 'home' ? hs : hs + shb} \u2013 ${shortHanded === 'home' ? as_ + shb : as_} is on the books.\n+${shb} bonus to ${(shortHanded === 'home' ? away : home).shortName} for showing up with both players.`
                 : `${hs} \u2013 ${as_} is on the books and\nadded to both season totals.`}
             </Text>
             <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11.5), color: T.inkMute, marginTop: 14, lineHeight: 18, textAlign: 'center', letterSpacing: 0.4 }}>
@@ -153,7 +160,17 @@ export default function ScoreEntryScreen() {
 
       {/* Submit */}
       <View style={{ paddingHorizontal: 18, paddingTop: 24, gap: 8 }}>
-        <Button variant="primary" fullWidth disabled={!valid && !forfeit} onPress={submit}>
+        <Button variant="primary" fullWidth disabled={!valid && !forfeit} onPress={() => {
+          const label = forfeit ? 'forfeit' : editing ? 'score override' : 'score';
+          Alert.alert(
+            'Confirm Submission',
+            `Are you sure you want to submit this ${label}? This action cannot be undone.`,
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Yes, Submit', onPress: submit },
+            ]
+          );
+        }}>
           <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.inkOnDeep }}>
             {forfeit ? 'Submit forfeit' : editing ? 'Submit override' : 'Submit score'}
           </Text>

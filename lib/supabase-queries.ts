@@ -13,6 +13,91 @@ export async function fetchSeason() {
   return data;
 }
 
+// Fetch the season for a specific league
+export async function fetchSeasonByLeague(leagueId: string) {
+  const { data, error } = await supabase
+    .from('seasons')
+    .select('*')
+    .eq('league_id', leagueId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+// Fetch all leagues
+export async function fetchLeagues() {
+  const { data, error } = await supabase
+    .from('leagues')
+    .select('*')
+    .order('name');
+  if (error) throw error;
+  return data || [];
+}
+
+// Fetch league admins for a league
+export async function fetchLeagueAdmins(leagueId: string) {
+  const { data, error } = await supabase
+    .from('league_admins')
+    .select('*')
+    .eq('league_id', leagueId);
+  if (error) throw error;
+  return data || [];
+}
+
+// Find which league a user admins
+export async function fetchUserLeagues(userId: string) {
+  const { data, error } = await supabase
+    .from('league_admins')
+    .select('league_id')
+    .eq('user_id', userId);
+  if (error) { console.warn('fetchUserLeagues error:', error); return []; }
+  console.log('fetchUserLeagues for', userId, '→', data);
+  return (data || []).map(d => d.league_id);
+}
+
+// Find the season a user belongs to (via their team)
+export async function fetchUserSeason(userId: string) {
+  const { data, error } = await supabase
+    .from('team_members')
+    .select('team:teams!inner(season_id)')
+    .eq('user_id', userId)
+    .limit(1)
+    .single();
+  if (error) return null;
+  return (data as any)?.team?.season_id || null;
+}
+
+// Create a new league (superadmin only)
+export async function createLeague(name: string, city: string) {
+  const { data, error } = await supabase
+    .from('leagues')
+    .insert({ name, city })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+// Add a league admin
+export async function addLeagueAdmin(leagueId: string, userId: string) {
+  const { error } = await supabase
+    .from('league_admins')
+    .insert({ league_id: leagueId, user_id: userId });
+  if (error) throw error;
+}
+
+// Remove a league admin
+export async function removeLeagueAdmin(leagueId: string, userId: string) {
+  const { error } = await supabase
+    .from('league_admins')
+    .delete()
+    .eq('league_id', leagueId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
 // Fetch play windows for a season
 export async function fetchPlayWindows(seasonId: string) {
   const { data, error } = await supabase
@@ -232,6 +317,18 @@ export async function removeTeamMember(teamId: string, userId: string) {
 
 // ── Team creation ────────────────────────────────────────────────────────────
 
+// Look up a team by its join code (works without auth for sign-up flow)
+export async function fetchTeamByCode(code: string) {
+  const { data, error } = await supabase
+    .from('teams')
+    .select('id, name, short_name, code')
+    .eq('code', code)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 export async function createTeam(seasonId: string, name: string, shortName: string, homeVenue: string, code: string) {
   const { data, error } = await supabase
     .from('teams')
@@ -281,6 +378,42 @@ export async function updateSeason(seasonId: string, patch: Record<string, any>)
   if (error) throw error;
 }
 
+export async function deleteSeason(seasonId: string) {
+  // Delete related data first (play_windows, matches, etc. should cascade via FK)
+  await supabase.from('play_windows').delete().eq('season_id', seasonId);
+  await supabase.from('slot_availability').delete().eq('season_id', seasonId);
+  await supabase.from('announcements').delete().eq('season_id', seasonId);
+  // Teams and their members, matches, etc.
+  const { data: teams } = await supabase.from('teams').select('id').eq('season_id', seasonId);
+  if (teams?.length) {
+    const teamIds = teams.map(t => t.id);
+    await supabase.from('away_rosters').delete().in('team_id', teamIds);
+    // match_seats, match_results, match_plans cascade from matches
+    const { data: matches } = await supabase.from('matches').select('id').eq('season_id', seasonId);
+    if (matches?.length) {
+      const matchIds = matches.map(m => m.id);
+      await supabase.from('match_seats').delete().in('match_id', matchIds);
+      await supabase.from('match_results').delete().in('match_id', matchIds);
+      await supabase.from('match_plans').delete().in('match_id', matchIds);
+    }
+    await supabase.from('matches').delete().eq('season_id', seasonId);
+    await supabase.from('team_members').delete().in('team_id', teamIds);
+    await supabase.from('teams').delete().eq('season_id', seasonId);
+  }
+  const { error } = await supabase.from('seasons').delete().eq('id', seasonId);
+  if (error) throw error;
+}
+
+export async function createSeason(leagueId: string, params: { name: string; start_date: string; end_date: string; week_count: number; published: boolean; skip_weeks?: string[] }) {
+  const { data, error } = await supabase
+    .from('seasons')
+    .insert({ league_id: leagueId, ...params, skip_weeks: params.skip_weeks || [] })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 export async function upsertPlayWindows(seasonId: string, windows: { id: string; days: number[]; start: string; end: string }[]) {
   // Delete existing windows for this season, then insert new ones
   await supabase.from('play_windows').delete().eq('season_id', seasonId);
@@ -312,6 +445,26 @@ export async function insertMatches(seasonId: string, matches: { week: number; t
     .from('matches')
     .insert(rows)
     .select('id, week, table_num, home_team_id, away_team_id');
+  if (error) throw error;
+  return data;
+}
+
+// Create 3 playoff matches for the top 2 teams (called once all regular scores are in)
+export async function createPlayoffMatches(seasonId: string, playoffWeek: number, homeTeamId: string, awayTeamId: string) {
+  // Check if playoff matches already exist
+  const { data: existing } = await supabase.from('matches').select('id').eq('season_id', seasonId).eq('week', playoffWeek);
+  if (existing && existing.length > 0) return existing;
+
+  const rows = [1, 2, 3].map(table => ({
+    season_id: seasonId,
+    week: playoffWeek,
+    table_num: table,
+    home_team_id: homeTeamId,
+    away_team_id: awayTeamId,
+    match_type: 'playoff',
+    status: 'open',
+  }));
+  const { data, error } = await supabase.from('matches').insert(rows).select('id, week, table_num, home_team_id, away_team_id');
   if (error) throw error;
   return data;
 }
