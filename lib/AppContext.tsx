@@ -287,15 +287,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let hydratedRole = 'player';
       let freshCodes: Record<string, string> = {};
       if (data.session?.user) {
-        const freshDb = await hydrateFromSupabase(data.session.user.id);
-        freshCodes = freshDb.TEAM_CODES || {};
-        // Join team using fresh data if a code was provided
+        // Join team first if a code was provided, then hydrate so membership is reflected
         if (joinTeamCode) {
-          const freshTeamId = Object.keys(freshCodes).find(id => freshCodes[id] === joinTeamCode);
-          if (freshTeamId) {
-            Q.joinTeam(freshTeamId, data.session.user.id).catch(console.error);
+          try {
+            const found = await Q.fetchTeamByCode(joinTeamCode);
+            if (found) {
+              await Q.joinTeam(found.id, data.session.user.id);
+            }
+          } catch (err) {
+            console.warn('Team join during sign-in failed:', err);
           }
         }
+        const freshDb = await hydrateFromSupabase(data.session.user.id);
+        freshCodes = freshDb.TEAM_CODES || {};
         setDb(freshDb);
         hydratedRole = freshDb.ROLE || 'player';
         setRole(hydratedRole);
