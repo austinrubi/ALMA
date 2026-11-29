@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, ActivityIndicator, Modal, Dimensions } from 'react-native';
+import { View, ScrollView, Text, TouchableOpacity, ActivityIndicator, Modal, Dimensions, Alert, Linking } from 'react-native';
 import { BgLogo } from '../../components/BgLogo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -11,6 +11,7 @@ import { ContactRow } from '../../components/ContactRow';
 import { NavRow } from '../../components/NavRow';
 import { SectionLabel } from '../../components/SectionLabel';
 import { Card, Eyebrow, SerifTitle, Chip, TileFace, Watercolor, Icon } from '../../components/ui';
+import * as Q from '../../lib/supabase-queries';
 
 export default function ProfileScreen() {
   const T = useTheme();
@@ -89,12 +90,42 @@ export default function ProfileScreen() {
         <TeamAvailabilityGrid db={db} myTeam={myTeam} />
       )}
 
-      <View style={{ paddingTop: 20, alignItems: 'center' }}>
-        <TouchableOpacity onPress={() => app.signOut()}>
-          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkMute, letterSpacing: 1, textTransform: 'uppercase' }}>
-            Sign out
+      <View style={{ paddingHorizontal: 18, paddingTop: 20 }}>
+        <TouchableOpacity onPress={() => Linking.openURL('https://www.almamahj.com/privacy')} style={{ alignItems: 'center', paddingBottom: 16 }}>
+          <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.brand, textDecorationLine: 'underline' }}>
+            Privacy Policy
           </Text>
         </TouchableOpacity>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
+          <TouchableOpacity onPress={() => app.signOut()}>
+            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: T.inkMute, letterSpacing: 1, textTransform: 'uppercase' }}>
+              Sign out
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => {
+            Alert.alert(
+              'Delete Account',
+              'This will permanently delete your profile, team memberships, and all personal data. This cannot be undone.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete My Account', style: 'destructive', onPress: async () => {
+                  try {
+                    if (session?.user) {
+                      await Q.deleteUserData(session.user.id);
+                    }
+                    await app.signOut();
+                  } catch (err: any) {
+                    Alert.alert('Error', err.message || 'Failed to delete account');
+                  }
+                }},
+              ]
+            );
+          }}>
+            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: '#A0524A', letterSpacing: 1, textTransform: 'uppercase' }}>
+              Delete account
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
     </View>

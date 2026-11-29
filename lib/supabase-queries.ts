@@ -287,6 +287,21 @@ export async function upsertSlotNote(userId: string, seasonId: string, week: num
   if (error) throw error;
 }
 
+// Delete all user data (profile, team memberships, seat assignments, availability)
+export async function deleteUserData(userId: string) {
+  // Remove from all teams
+  await supabase.from('team_members').delete().eq('user_id', userId);
+  // Remove seat assignments
+  await supabase.from('match_seats').delete().eq('user_id', userId);
+  // Remove availability
+  await supabase.from('slot_availability').delete().eq('user_id', userId);
+  // Remove push tokens
+  await supabase.from('push_tokens').delete().eq('user_id', userId);
+  // Delete profile (personal data: name, email, phone, etc.)
+  const { error } = await supabase.from('profiles').delete().eq('id', userId);
+  if (error) throw error;
+}
+
 export async function joinTeam(teamId: string, userId: string) {
   // Check if already on this team
   const { data: existing } = await supabase
