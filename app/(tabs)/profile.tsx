@@ -395,4 +395,3 @@ function TeamAvailabilityGrid({ db, myTeam }: { db: any; myTeam: any }) {
   );
 }
 
-}
