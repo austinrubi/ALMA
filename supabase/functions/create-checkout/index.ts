@@ -27,11 +27,9 @@ serve(async (req) => {
     // Create Stripe Checkout Session via REST API (no npm needed in Deno)
     const params = new URLSearchParams();
     params.append('mode', 'payment');
-    // Stripe requires https:// URLs — redirect to our Edge Function which shows
-    // a "return to app" page and auto-attempts the alma:// deep link.
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-    params.append('success_url', `${supabaseUrl}/functions/v1/payment-redirect?status=complete`);
-    params.append('cancel_url', `${supabaseUrl}/functions/v1/payment-redirect?status=cancelled`);
+    // Redirect to ALMA website after payment
+    params.append('success_url', 'https://www.almamahj.com?payment=success');
+    params.append('cancel_url', 'https://www.almamahj.com?payment=cancelled');
     params.append('customer_email', email);
     params.append('line_items[0][price_data][currency]', 'usd');
     params.append('line_items[0][price_data][product_data][name]', 'ALMA Season Dues');
