@@ -137,7 +137,7 @@ export default function MatchDetailScreen() {
         ) : (
           <Card variant="quiet" style={{ marginTop: 12, padding: 16 }}>
             <Text style={{ fontFamily: ALMA_FONTS.serifItalic, fontSize: fs(14), color: T.inkSoft, lineHeight: 21 }}>
-              {opp.shortName} hasn't set this pairing yet. Contacts appear the moment their captain seats the table.
+              Contact details will appear when {opp.shortName} are seated.
             </Text>
           </Card>
         )}

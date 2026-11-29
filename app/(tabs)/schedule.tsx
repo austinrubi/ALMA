@@ -188,6 +188,39 @@ export default function ScheduleScreen() {
         <AwayRosterInline db={db} myTeam={myTeam} week={week} app={app} matches={matches} />
       )}
 
+      {/* Away non-captain: show who's been selected */}
+      {showScheduleContent && !!matches.length && !isHome && !isCaptain && awayRoster.length > 0 && (
+        <View style={{ paddingHorizontal: 18, paddingTop: 16 }}>
+          <Eyebrow>Selected for this week</Eyebrow>
+          <Card variant="quiet" style={{ marginTop: 8, padding: 12 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {awayRoster.map((uid: string) => {
+                const p = db.PEOPLE[uid];
+                if (!p) return null;
+                const isMe = uid === V.uid;
+                return (
+                  <View key={uid} style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 8,
+                    paddingVertical: 7, paddingHorizontal: 10, paddingLeft: 7, borderRadius: 999,
+                    backgroundColor: isMe ? T.surfaceTint : T.surface,
+                    borderWidth: 1, borderColor: isMe ? T.brand : T.border,
+                  }}>
+                    <Avatar initials={p.initials} tile={p.tile} size={26} tint={p.tint} />
+                    <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(13.5), color: T.ink }}>
+                      {p.name.split(' ')[0]} {p.name.split(' ').slice(-1)[0][0]}.
+                    </Text>
+                    {isMe && <Chip variant="default"><Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(8), letterSpacing: 1, color: T.ink }}>You</Text></Chip>}
+                  </View>
+                );
+              })}
+            </View>
+            <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(10.5), color: T.inkMute, marginTop: 10, lineHeight: 16 }}>
+              Your captain selected {awayRoster.length} player{awayRoster.length !== 1 ? 's' : ''} for this week. Tap "Take a Seat" at a table below.
+            </Text>
+          </Card>
+        </View>
+      )}
+
       {/* Substitutes (Bob / Mahj-igan) — any eligible player can seat these */}
       {showScheduleContent && !!matches.length && !isHome && matchProposed && (() => {
         const subItems = SUBS.filter((uid: string) => !seatOf[uid]);
@@ -603,7 +636,7 @@ function MatchCardExpanded({ match: m, myTeam, opp, viewer: V, db, app, isHome, 
 
                 // Check if selected date+time falls within a play window
                 const selectedDow = selectedDate ? selectedDate.getDay() : -1;
-                const selectedTimeStr = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+                const selectedTimeStr = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`;
                 const inWindow = selectedDate && windows.some((w: any) =>
                   w.days.includes(selectedDow) && selectedTimeStr >= w.start && selectedTimeStr <= w.end
                 );

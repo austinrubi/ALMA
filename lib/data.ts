@@ -73,7 +73,7 @@ const FAQS: FAQ[] = [
   { id: 'f1', cat: 'Scheduling', q: 'How many matches does my team play each week?',
     a: 'Each team plays 3 matches per week, with 2 players from each team in each match. Each player may participate in no more than 1 match per week.' },
   { id: 'f2', cat: 'Scheduling', q: 'When is the match play window for Atlanta?',
-    a: 'In Atlanta, match play takes place Tuesdays and Fridays, between 8:00 AM–3:00 PM. Matches must begin no later than 1:00 PM.' },
+    a: 'In Atlanta, match play takes place on Tuesdays and Fridays between 8:00 AM and 3:00 PM. Matches must begin no later than 1:00 PM.' },
   { id: 'f3', cat: 'Scheduling', q: 'When will a match be proposed?',
     a: 'The HOME TEAM will propose match times at least two weeks in advance. However, we strongly encourage teams to determine pairings and enter proposals at the beginning of the season.' },
   { id: 'f4', cat: 'Scheduling', q: 'How do we set the day and time of our match?',
