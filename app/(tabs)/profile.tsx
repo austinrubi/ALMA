@@ -11,7 +11,6 @@ import { ContactRow } from '../../components/ContactRow';
 import { NavRow } from '../../components/NavRow';
 import { SectionLabel } from '../../components/SectionLabel';
 import { Card, Eyebrow, SerifTitle, Chip, TileFace, Watercolor, Icon } from '../../components/ui';
-import * as Q from '../../lib/supabase-queries';
 
 export default function ProfileScreen() {
   const T = useTheme();
@@ -105,14 +104,24 @@ export default function ProfileScreen() {
           <TouchableOpacity onPress={() => {
             Alert.alert(
               'Delete Account',
-              'This will permanently delete your profile, team memberships, and all personal data. This cannot be undone.',
+              'This will permanently delete your account, profile, team memberships, and all personal data. You will not be able to sign in again with this email. This cannot be undone.',
               [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Delete My Account', style: 'destructive', onPress: async () => {
                   try {
-                    if (session?.user) {
-                      await Q.deleteUserData(session.user.id);
-                    }
+                    const res = await fetch(
+                      `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/delete-account`,
+                      {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'Authorization': `Bearer ${session?.access_token}`,
+                          'apikey': process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
+                        },
+                      }
+                    );
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error);
                     await app.signOut();
                   } catch (err: any) {
                     Alert.alert('Error', err.message || 'Failed to delete account');
