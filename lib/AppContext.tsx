@@ -387,7 +387,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const match = db.MATCHES.find(m => m.id === matchId);
         if (match) {
           const side = match.home === teamId ? 'home' : 'away';
-          Q.upsertMatchSeat(matchId, side, seatIdx, seatUid || null).catch(console.error);
+          Q.upsertMatchSeat(matchId, side, seatIdx, seatUid || null).catch(err => console.error('Seat write failed:', err));
 
           // Notification #1: notify the seated player (only if someone else seated them)
           if (seatUid && seatUid !== sessionRef.current.user.id) {

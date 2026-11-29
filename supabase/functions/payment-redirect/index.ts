@@ -68,8 +68,10 @@ export default {
     <p class="sub">If the button doesn't work, just switch back to the ALMA app manually.</p>
   </div>
   ${!cancelled ? `<script>
-    // Auto-attempt deep link after a short delay
-    setTimeout(function() { window.location.href = 'alma://${isReset ? 'reset-password' : 'payment-success'}'; }, 1500);
+    // Try deep link first, fall back to website after timeout
+    var deepLink = 'alma://${isReset ? 'reset-password' : 'payment-success'}';
+    setTimeout(function() { window.location.href = deepLink; }, 1500);
+    setTimeout(function() { window.location.href = 'https://www.almamahj.com'; }, 4000);
   </script>` : ''}
 </body>
 </html>`;

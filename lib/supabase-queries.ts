@@ -288,12 +288,21 @@ export async function upsertSlotNote(userId: string, seasonId: string, week: num
 }
 
 export async function joinTeam(teamId: string, userId: string) {
-  // Remove from any existing team first (ignore errors — may not have one)
-  await supabase.from('team_members').delete().eq('user_id', userId).neq('team_id', teamId);
-  // Add to new team (upsert to avoid duplicate key errors)
+  // Check if already on this team
+  const { data: existing } = await supabase
+    .from('team_members')
+    .select('id')
+    .eq('team_id', teamId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (existing) return; // already a member
+
+  // Remove from any other teams
+  await supabase.from('team_members').delete().eq('user_id', userId);
+  // Add to new team
   const { error } = await supabase
     .from('team_members')
-    .upsert({ team_id: teamId, user_id: userId, team_role: 'player' }, { onConflict: 'team_id,user_id' });
+    .insert({ team_id: teamId, user_id: userId, team_role: 'player' });
   if (error) throw error;
 }
 
