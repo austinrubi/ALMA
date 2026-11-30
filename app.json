@@ -7,6 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "alma",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#E8F0EC"
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "org.almaleague.app",
