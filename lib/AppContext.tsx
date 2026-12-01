@@ -592,7 +592,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       if (sessionRef.current) {
         if (shortHandedSide) {
-          Q.upsertMatchResultWithShortHanded(matchId, result.home, result.away, byUid || uid, shortHandedSide).catch(console.error);
+          Q.upsertMatchResultWithShortHanded(matchId, result.home, result.away, byUid || uid, shortHandedSide, true).catch(console.error);
         } else {
           Q.upsertMatchResultWithEdit(matchId, result.home, result.away, byUid || uid).catch(console.error);
         }

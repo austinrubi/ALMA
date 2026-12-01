@@ -495,20 +495,25 @@ export async function createPlayoffMatches(seasonId: string, playoffWeek: number
 
 export async function upsertMatchResultWithShortHanded(
   matchId: string, homeScore: number, awayScore: number,
-  enteredBy: string, shortHandedSide: string
+  byUid: string, shortHandedSide: string, isEdit = false
 ) {
+  const row: any = {
+    match_id: matchId,
+    home_score: homeScore,
+    away_score: awayScore,
+    short_handed: shortHandedSide,
+  };
+  if (isEdit) {
+    row.edited_by = byUid;
+    row.edited_at = new Date().toISOString();
+  } else {
+    row.entered_by = byUid;
+    row.entered_at = new Date().toISOString();
+  }
   const { error } = await supabase
     .from('match_results')
-    .upsert({
-      match_id: matchId,
-      home_score: homeScore,
-      away_score: awayScore,
-      entered_by: enteredBy,
-      entered_at: new Date().toISOString(),
-      short_handed: shortHandedSide,
-    }, { onConflict: 'match_id' });
+    .upsert(row, { onConflict: 'match_id' });
   if (error) throw error;
-  // Mark match as final
   await supabase.from('matches').update({ status: 'final' }).eq('id', matchId);
 }
 
@@ -516,16 +521,17 @@ export async function upsertMatchResultWithEdit(
   matchId: string, homeScore: number, awayScore: number,
   editedBy: string, forfeitSide?: string
 ) {
+  // Use update (not upsert) to preserve existing short_handed flag
   const { error } = await supabase
     .from('match_results')
-    .upsert({
-      match_id: matchId,
+    .update({
       home_score: homeScore,
       away_score: awayScore,
       edited_by: editedBy,
       edited_at: new Date().toISOString(),
       forfeit_side: forfeitSide || null,
-    }, { onConflict: 'match_id' });
+    })
+    .eq('match_id', matchId);
   if (error) throw error;
 
   const { error: matchError } = await supabase
