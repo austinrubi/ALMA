@@ -55,12 +55,17 @@ export default function HomeScreen() {
     <View style={{ flex: 1, backgroundColor: T.appBg }}>
     <BgLogo />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 120 }}>
-      <Header
-        eyebrow={`${db.SEASON.name} \u00B7 Week ${week} of ${db.SEASON.weekCount}`}
-        title={me?.name?.split(' ')[0] || 'Home'}
-        italic
-        large
-      />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 18 }}>
+        <View style={{ flex: 1 }}>
+          <Header
+            eyebrow={`${db.SEASON.name} \u00B7 Week ${week} of ${db.SEASON.weekCount}`}
+            title={me?.name?.split(' ')[0] || 'Home'}
+            italic
+            large
+          />
+        </View>
+        <Image source={require('../../assets/images/alma-logo-transparent.png')} style={{ width: 52, height: 52 }} resizeMode="contain" />
+      </View>
 
       {/* Hero — your table this week */}
       {myMatch && opp && (

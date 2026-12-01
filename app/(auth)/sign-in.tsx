@@ -206,8 +206,9 @@ export default function SignInScreen() {
               {authError ? <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(12), color: '#A0524A', textAlign: 'center' }}>{authError}</Text> : null}
               <Button variant="primary" fullWidth disabled={loading || !reset.trim()} onPress={async () => {
                 setLoading(true); setAuthError('');
+                const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
                 const { error } = await supabase.auth.resetPasswordForEmail(reset.trim(), {
-                  redirectTo: 'alma://reset-password',
+                  redirectTo: `${supabaseUrl}/functions/v1/payment-redirect?status=reset`,
                 });
                 setLoading(false);
                 if (error) { setAuthError(error.message); return; }

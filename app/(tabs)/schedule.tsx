@@ -117,7 +117,7 @@ export default function ScheduleScreen() {
       <View style={{ paddingHorizontal: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Eyebrow>{`The Season${db.SEASON.startDate && db.SEASON.endDate ? ` \u00B7 ${new Date(db.SEASON.startDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} \u2013 ${new Date(db.SEASON.endDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}`}</Eyebrow>
-          {opp && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{isHome ? 'vs.' : '@'} <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{opp.shortName}</TappableTeamName></Text>}
+          {opp && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(13), color: T.inkSoft }}>{isHome ? 'vs.' : '@'} <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.brand }}>{opp.shortName}</TappableTeamName></Text>}
         </View>
         <View style={{ paddingTop: 10 }}>
           <WeekStrip db={db} week={week} onChange={w => { setWeek(w); setPicked(null); }} />
@@ -158,7 +158,7 @@ export default function ScheduleScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
               <View>
                 <TappableTeamName db={db} teamId={myTeam.id} style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(18), letterSpacing: 3, textTransform: 'uppercase', color: T.ink }}>{myTeam.shortName}</TappableTeamName>
-                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft, marginTop: 2 }}>{isHome ? 'vs.' : '@'} {opp && <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.inkSoft }}>{opp.shortName}</TappableTeamName>}</Text>
+                <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(13), color: T.inkSoft, marginTop: 2 }}>{isHome ? 'vs.' : '@'} {opp && <TappableTeamName db={db} teamId={opp.id} style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(13), color: T.brand }}>{opp.shortName}</TappableTeamName>}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={{ fontFamily: ALMA_FONTS.display, fontSize: fs(22), color: T.ink }}>{myPts} – {oppPts}</Text>
@@ -451,7 +451,7 @@ export default function ScheduleScreen() {
                                 <Text style={{ fontFamily: ALMA_FONTS.serifSemiBold, fontSize: fs(12.5), color: T.ink }}>{p.sub ? p.name : p.name.split(' ')[0]}</Text>
                                 {isMe && <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(8), color: T.brand, letterSpacing: 1 }}>YOU</Text>}
                               </View>
-                              {!locked && (isCaptain || isMe) && (isHome || (thisMatchProposed && homeFullySeated)) && (
+                              {!locked && (isCaptain || isMe || (p.sub && iAmEligible)) && (isHome || (thisMatchProposed && homeFullySeated)) && (
                                 <TouchableOpacity onPress={() => unseatPlayer(m.id, i)}
                                   style={{ width: 20, height: 20, borderRadius: 999, backgroundColor: T.surfaceAlt, borderWidth: 1, borderColor: T.border, alignItems: 'center', justifyContent: 'center' }}>
                                   <Icon name="x" size={10} color={T.inkSoft} />

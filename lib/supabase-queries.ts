@@ -499,12 +499,14 @@ export async function upsertMatchResultWithShortHanded(
 ) {
   const { error } = await supabase
     .from('match_results')
-    .update({
+    .upsert({
+      match_id: matchId,
       home_score: homeScore,
       away_score: awayScore,
+      entered_by: enteredBy,
+      entered_at: new Date().toISOString(),
       short_handed: shortHandedSide,
-    })
-    .eq('match_id', matchId);
+    }, { onConflict: 'match_id' });
   if (error) throw error;
 }
 
