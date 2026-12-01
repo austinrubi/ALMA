@@ -90,7 +90,7 @@ export default function ProfileScreen() {
       )}
 
       <View style={{ paddingHorizontal: 18, paddingTop: 20 }}>
-        <TouchableOpacity onPress={() => Linking.openURL('https://docs.google.com/document/d/12kcyBXsnJM1-aGUj5asoVm1eTTd__Tg3dronwPlfjiY/view')} style={{ alignItems: 'center', paddingBottom: 16 }}>
+        <TouchableOpacity onPress={() => Linking.openURL('https://www.almamahj.com/privacy')} style={{ alignItems: 'center', paddingBottom: 16 }}>
           <Text style={{ fontFamily: ALMA_FONTS.ui, fontSize: fs(11), color: T.brand, textDecorationLine: 'underline' }}>
             Privacy Policy
           </Text>
