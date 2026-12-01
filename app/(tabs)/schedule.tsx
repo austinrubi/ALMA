@@ -1078,7 +1078,7 @@ function ChampionCelebration({ playoffMatches, db, seasonName, router }: { playo
   for (const m of playoffMatches) {
     if (m.result) { homeTotal += m.result.home; awayTotal += m.result.away; }
   }
-  const homeWon = homeTotal >= awayTotal;
+  const homeWon = homeTotal > awayTotal; // tie goes to extra play, not auto-win
   const champion = db.TEAMS.find((t: any) => t.id === (homeWon ? homeId : awayId));
   const runnerUp = db.TEAMS.find((t: any) => t.id === (homeWon ? awayId : homeId));
   const champPts = homeWon ? homeTotal : awayTotal;

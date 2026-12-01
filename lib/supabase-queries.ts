@@ -508,6 +508,8 @@ export async function upsertMatchResultWithShortHanded(
       short_handed: shortHandedSide,
     }, { onConflict: 'match_id' });
   if (error) throw error;
+  // Mark match as final
+  await supabase.from('matches').update({ status: 'final' }).eq('id', matchId);
 }
 
 export async function upsertMatchResultWithEdit(

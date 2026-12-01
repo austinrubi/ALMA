@@ -49,7 +49,7 @@ export default function JoinTeamScreen() {
   const confirm = () => {
     if (joined) {
       app.joinTeam(joined.id);
-      router.back();
+      router.replace('/(tabs)');
     }
   };
 
