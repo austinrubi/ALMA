@@ -227,7 +227,7 @@ function PlayerModal({ db, uid, team, onClose }: { db: any; uid: string; team: a
 
               <Card style={{ padding: 0, overflow: 'hidden' }}>
                 <ContactRow icon="mail" label="Email" value={p.email} href={`mailto:${p.email}`} />
-                <ContactRow icon="phone" label="Mobile" value={p.phone} href={`tel:${p.phone.replace(/\D/g, '')}`} divider />
+                {p.phone ? <ContactRow icon="phone" label="Mobile" value={p.phone} href={`tel:${p.phone.replace(/\D/g, '')}`} divider /> : null}
               </Card>
             </View>
 
