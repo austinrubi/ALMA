@@ -223,9 +223,6 @@ export default function SignInScreen() {
           )}
           {mode === 'sent' && (
             <>
-              <Button variant="primary" fullWidth onPress={() => setMode('newpw')}>
-                <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.inkOnDeep }}>Open the reset link</Text>
-              </Button>
               <Button variant="ghost" fullWidth onPress={() => setMode('in')}>
                 <Text style={{ fontFamily: ALMA_FONTS.uiMedium, fontSize: fs(14), color: T.ink }}>Back to sign in</Text>
               </Button>

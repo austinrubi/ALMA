@@ -19,8 +19,9 @@ export default function ScoreEntryScreen() {
   const match = db.MATCHES.find(m => m.id === id);
   if (!match) return <View style={{ flex: 1, padding: 24, backgroundColor: T.appBg }}><Text>Match not found.</Text></View>;
 
-  const home = db.TEAMS.find(t => t.id === match.home)!;
-  const away = db.TEAMS.find(t => t.id === match.away)!;
+  const home = db.TEAMS.find(t => t.id === match.home);
+  const away = db.TEAMS.find(t => t.id === match.away);
+  if (!home || !away) return <View style={{ flex: 1, padding: 24, backgroundColor: T.appBg }}><Text>Team data not available.</Text></View>;
   const editing = mode === 'edit';
   const [homeScore, setHomeScore] = useState(editing && match.result ? String(match.result.home) : '');
   const [awayScore, setAwayScore] = useState(editing && match.result ? String(match.result.away) : '');

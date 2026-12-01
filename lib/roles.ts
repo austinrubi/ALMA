@@ -65,7 +65,7 @@ export function viewerOf(db: AlmaDB): Viewer {
   const team = teamOf(db, uid);
   return {
     uid, role, team,
-    me: db.PEOPLE[uid],
+    me: db.PEOPLE[uid] || { id: uid, name: '', initials: '??', tile: 'plum', email: '', phone: '', skill: '' },
     def: ALMA_ROLES[role] || ALMA_ROLES.player,
     can: ROLE_CAPS[role] || ROLE_CAPS.player,
     isCaptain: role === 'captain',

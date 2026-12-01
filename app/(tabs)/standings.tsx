@@ -14,7 +14,7 @@ export default function StandingsScreen() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
   const { db, viewer: V } = useApp();
-  const division = db.DIVISIONS[0];
+  const division = db.DIVISIONS[0] || { id: '', name: 'League', region: '' };
 
   const teams = db.TEAMS
     .filter(t => t.divisionId === division.id)

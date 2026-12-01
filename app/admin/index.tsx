@@ -20,8 +20,14 @@ export default function AdminConsole() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { app, db } = useApp();
+  const { app, db, role } = useApp();
   const isSuperAdmin = db.IS_SUPERADMIN;
+
+  // Route guard: only admins and superadmins can access this screen
+  if (role !== 'admin' && role !== 'superadmin') {
+    router.replace('/(tabs)');
+    return null;
+  }
   const [tab, setTab] = useState(isSuperAdmin ? 'leagues' : 'season');
   const leagueName = db.LEAGUE?.name || 'League Admin';
 
@@ -1435,6 +1441,14 @@ function LeagueManager() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => {
         try {
+          // Delete all seasons in this league first (cascades teams, matches, etc.)
+          const { data: seasons } = await supabase.from('seasons').select('id').eq('league_id', leagueId);
+          for (const s of (seasons || [])) {
+            await Q.deleteSeason(s.id);
+          }
+          // Delete league admins
+          await supabase.from('league_admins').delete().eq('league_id', leagueId);
+          // Delete the league
           await supabase.from('leagues').delete().eq('id', leagueId);
           loadLeagues();
         } catch (e: any) { alert('Error: ' + (e.message || e)); }

@@ -381,17 +381,26 @@ export async function fetchAwayRosters(seasonId: string) {
 }
 
 export async function upsertAwayRoster(teamId: string, seasonId: string, week: number, userIds: string[]) {
-  const { error } = await supabase
-    .from('away_rosters')
-    .upsert({ team_id: teamId, season_id: seasonId, week, user_ids: userIds }, { onConflict: 'team_id,season_id,week' });
-  if (error) throw error;
+  // Try update first, then insert if no row exists
+  const { data } = await supabase.from('away_rosters').select('id').eq('team_id', teamId).eq('season_id', seasonId).eq('week', week).maybeSingle();
+  if (data) {
+    const { error } = await supabase.from('away_rosters').update({ user_ids: userIds }).eq('team_id', teamId).eq('season_id', seasonId).eq('week', week);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from('away_rosters').insert({ team_id: teamId, season_id: seasonId, week, user_ids: userIds, alternate_ids: [] });
+    if (error) throw error;
+  }
 }
 
 export async function upsertAwayAlternates(teamId: string, seasonId: string, week: number, alternateIds: string[]) {
-  const { error } = await supabase
-    .from('away_rosters')
-    .upsert({ team_id: teamId, season_id: seasonId, week, alternate_ids: alternateIds }, { onConflict: 'team_id,season_id,week' });
-  if (error) throw error;
+  const { data } = await supabase.from('away_rosters').select('id').eq('team_id', teamId).eq('season_id', seasonId).eq('week', week).maybeSingle();
+  if (data) {
+    const { error } = await supabase.from('away_rosters').update({ alternate_ids: alternateIds }).eq('team_id', teamId).eq('season_id', seasonId).eq('week', week);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from('away_rosters').insert({ team_id: teamId, season_id: seasonId, week, user_ids: [], alternate_ids: alternateIds });
+    if (error) throw error;
+  }
 }
 
 export async function updateSeason(seasonId: string, patch: Record<string, any>) {

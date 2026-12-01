@@ -1,48 +1,59 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const STRIPE_SECRET_KEY = Deno.env.get('STRIPE_SECRET_KEY')!;
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const STRIPE_SECRET_KEY = Deno.env.get('STRIPE_SECRET_KEY') || '';
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') || '';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, apikey',
+};
 
 export default {
   async fetch(req: Request) {
     if (req.method === 'OPTIONS') {
-      return new Response(null, {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, apikey',
-        },
-      });
+      return new Response(null, { headers: corsHeaders });
     }
 
     try {
-      const { userId } = await req.json();
-      if (!userId) {
-        return Response.json({ error: 'Missing userId' }, { status: 400 });
+      // Validate auth token
+      const authHeader = req.headers.get('Authorization') || '';
+      const token = authHeader.replace('Bearer ', '');
+      if (!token) {
+        return Response.json({ error: 'Not authenticated' }, { status: 401, headers: corsHeaders });
       }
 
-      // Check Stripe for completed checkout sessions with this user's metadata
-      const params = new URLSearchParams();
-      params.append('limit', '10');
+      const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: { user }, error: userError } = await userClient.auth.getUser();
+      if (userError || !user) {
+        return Response.json({ error: 'Invalid session' }, { status: 401, headers: corsHeaders });
+      }
 
+      const userId = user.id;
+
+      if (!STRIPE_SECRET_KEY) {
+        return Response.json({ error: 'Stripe not configured' }, { status: 500, headers: corsHeaders });
+      }
+
+      // Check Stripe for completed checkout sessions matching this user
+      // Use metadata filter to find the right session efficiently
       const stripeRes = await fetch(
-        `https://api.stripe.com/v1/checkout/sessions?${params.toString()}`,
-        {
-          headers: {
-            'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
-          },
-        }
+        `https://api.stripe.com/v1/checkout/sessions?limit=100`,
+        { headers: { 'Authorization': `Bearer ${STRIPE_SECRET_KEY}` } }
       );
       const sessions = await stripeRes.json();
 
-      // Find a completed session for this user
       const paid = sessions.data?.find(
         (s: any) => s.metadata?.user_id === userId && s.payment_status === 'paid'
       );
 
       if (!paid) {
-        return Response.json({ paid: false, error: 'No completed payment found' });
+        return Response.json({ paid: false }, { headers: corsHeaders });
       }
 
       // Mark dues as paid in profiles
@@ -59,11 +70,13 @@ export default {
           body: JSON.stringify({ dues_paid: true }),
         }
       );
+      if (!updateRes.ok) {
+        console.error('Failed to update dues_paid:', await updateRes.text());
+      }
 
       // Send welcome email via Resend
       const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
       const customerEmail = paid.customer_details?.email || paid.customer_email;
-      const customerName = paid.customer_details?.name || '';
       if (RESEND_API_KEY && customerEmail) {
         try {
           await fetch('https://api.resend.com/emails', {
@@ -88,54 +101,34 @@ export default {
   <tr><td style="padding:10px 30px;text-align:center;">
     <h1 style="font-family:Georgia,serif;font-size:28px;color:#0F2230;margin:0;">Thank You for Registering!</h1>
     <p style="font-family:Georgia,serif;font-size:20px;color:#1B5E6B;font-style:italic;margin:8px 0 0;">Welcome to ALMA Mahjong!</p>
-    <p style="font-size:15px;color:#4a5c65;line-height:1.6;margin-top:12px;">
-      We are thrilled to have you join us for our inaugural 2027 season.
-    </p>
+    <p style="font-size:15px;color:#4a5c65;line-height:1.6;margin-top:12px;">We are thrilled to have you join us for our inaugural 2027 season.</p>
   </td></tr>
-  <tr><td style="padding:0 30px;">
-    <hr style="border:none;border-top:2px solid #1B5E6B;margin:16px 0;">
+  <tr><td style="padding:0 30px;"><hr style="border:none;border-top:2px solid #1B5E6B;margin:16px 0;">
     <p style="font-family:'Trebuchet MS',sans-serif;font-size:13px;letter-spacing:3px;color:#1B5E6B;text-transform:uppercase;text-align:center;margin:0 0 16px;">A Few Important Reminders</p>
   </td></tr>
-  <tr><td style="padding:0 30px 8px;">
-    <table width="100%" cellpadding="0" cellspacing="0">
-      <tr>
-        <td width="4" style="background:#1B5E6B;"></td>
-        <td style="padding:12px 16px;">
-          <p style="font-family:'Trebuchet MS',sans-serif;font-size:14px;font-weight:bold;color:#0F2230;margin:0;letter-spacing:1px;">SEASON KICKOFF</p>
-          <p style="font-size:14px;color:#4a5c65;line-height:1.5;margin:4px 0 0;">The week of January 25, 2027, with seven weeks of regular-season play followed by a playoff week.</p>
-        </td>
-      </tr>
-    </table>
+  <tr><td style="padding:0 30px 8px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td width="4" style="background:#1B5E6B;"></td>
+    <td style="padding:12px 16px;">
+      <p style="font-family:'Trebuchet MS',sans-serif;font-size:14px;font-weight:bold;color:#0F2230;margin:0;">SEASON KICKOFF</p>
+      <p style="font-size:14px;color:#4a5c65;line-height:1.5;margin:4px 0 0;">The week of January 25, 2027, with seven weeks of regular-season play followed by a playoff week.</p>
+    </td></tr></table>
   </td></tr>
-  <tr><td style="padding:0 30px 8px;">
-    <table width="100%" cellpadding="0" cellspacing="0">
-      <tr>
-        <td width="4" style="background:#1B5E6B;"></td>
-        <td style="padding:12px 16px;">
-          <p style="font-family:'Trebuchet MS',sans-serif;font-size:14px;font-weight:bold;color:#0F2230;margin:0;letter-spacing:1px;">AVAILABILITY</p>
-          <p style="font-size:14px;color:#4a5c65;line-height:1.5;margin:4px 0 0;"><strong style="color:#1B5E6B;">Scheduling will open January 8th.</strong> Please enter your availability in the ALMA app as soon as possible. Enter as much of the season as possible, always keeping your availability updated at least two weeks in advance.</p>
-        </td>
-      </tr>
-    </table>
+  <tr><td style="padding:0 30px 8px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td width="4" style="background:#1B5E6B;"></td>
+    <td style="padding:12px 16px;">
+      <p style="font-family:'Trebuchet MS',sans-serif;font-size:14px;font-weight:bold;color:#0F2230;margin:0;">AVAILABILITY</p>
+      <p style="font-size:14px;color:#4a5c65;line-height:1.5;margin:4px 0 0;"><strong style="color:#1B5E6B;">Scheduling will open January 8th.</strong> Please enter your availability in the ALMA app as soon as possible.</p>
+    </td></tr></table>
   </td></tr>
-  <tr><td style="padding:0 30px 8px;">
-    <table width="100%" cellpadding="0" cellspacing="0">
-      <tr>
-        <td width="4" style="background:#1B5E6B;"></td>
-        <td style="padding:12px 16px;">
-          <p style="font-family:'Trebuchet MS',sans-serif;font-size:14px;font-weight:bold;color:#0F2230;margin:0;letter-spacing:1px;">ALMA GUIDEBOOK</p>
-          <p style="font-size:14px;color:#4a5c65;line-height:1.5;margin:4px 0 0;">Please review the guidebook located in the ALMA app to familiarize yourself with league rules and match format.</p>
-        </td>
-      </tr>
-    </table>
+  <tr><td style="padding:0 30px 8px;"><table width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td width="4" style="background:#1B5E6B;"></td>
+    <td style="padding:12px 16px;">
+      <p style="font-family:'Trebuchet MS',sans-serif;font-size:14px;font-weight:bold;color:#0F2230;margin:0;">ALMA GUIDEBOOK</p>
+      <p style="font-size:14px;color:#4a5c65;line-height:1.5;margin:4px 0 0;">Please review the guidebook located in the ALMA app to familiarize yourself with league rules and match format.</p>
+    </td></tr></table>
   </td></tr>
-  <tr><td style="padding:16px 30px;text-align:center;">
-    <hr style="border:none;border-top:1px solid #ccc;margin:0 0 16px;">
-    <p style="font-size:14px;color:#4a5c65;line-height:1.6;">
-      Please don't hesitate to reach out to us with any questions.<br><br>
-      We look forward to a season filled with friendly competition, new friendships and a shared love of mahjong.<br>
-      We can't wait to see you at the tables!
-    </p>
+  <tr><td style="padding:16px 30px;text-align:center;"><hr style="border:none;border-top:1px solid #ccc;margin:0 0 16px;">
+    <p style="font-size:14px;color:#4a5c65;line-height:1.6;">We look forward to a season filled with friendly competition, new friendships and a shared love of mahjong. We can't wait to see you at the tables!</p>
   </td></tr>
   <tr><td style="padding:12px 30px 8px;text-align:center;">
     <div style="background:#E8F0EC;border-radius:999px;display:inline-block;padding:12px 32px;">
@@ -156,9 +149,9 @@ export default {
         }
       }
 
-      return Response.json({ paid: true });
+      return Response.json({ paid: true }, { headers: corsHeaders });
     } catch (err) {
-      return Response.json({ error: err.message }, { status: 500 });
+      return Response.json({ error: err.message }, { status: 500, headers: corsHeaders });
     }
   },
 };

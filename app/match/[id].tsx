@@ -33,8 +33,9 @@ export default function MatchDetailScreen() {
   const match = db.MATCHES.find(m => m.id === id);
   if (!match) return <View style={{ flex: 1, padding: 24, backgroundColor: T.appBg }}><Text>Match not found.</Text></View>;
 
-  const home = db.TEAMS.find(t => t.id === match.home)!;
-  const away = db.TEAMS.find(t => t.id === match.away)!;
+  const home = db.TEAMS.find(t => t.id === match.home);
+  const away = db.TEAMS.find(t => t.id === match.away);
+  if (!home || !away) return <View style={{ flex: 1, padding: 24, backgroundColor: T.appBg }}><Text>Team data not available.</Text></View>;
   const myTeamIsHome = (V.team ? V.team.id : home.id) === home.id;
   const myTeam = myTeamIsHome ? home : away;
   const opp = myTeamIsHome ? away : home;

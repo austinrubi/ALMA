@@ -141,8 +141,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      // Skip normal sign-in flow during password recovery — let the reset screen handle it
+      // During password recovery, set session but skip hydration — let the reset screen handle it
       if (_event === 'PASSWORD_RECOVERY') {
+        setSession(s);
         sessionRef.current = s;
         return;
       }
@@ -164,7 +165,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!sessionRef.current?.user) return;
       // Refresh the session token to prevent stale auth
       try {
-        const { data } = await supabase.auth.getSession();
+        const { data } = await supabase.auth.refreshSession();
         if (data.session) {
           sessionRef.current = data.session;
         }
@@ -387,6 +388,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const match = db.MATCHES.find(m => m.id === matchId);
         if (match) {
           const side = match.home === teamId ? 'home' : 'away';
+          // If moving a player, remove their old seat from other matches this week
+          if (seatUid) {
+            const otherMatches = db.MATCHES.filter(m => m.week === week && m.id !== matchId && (m.home === teamId || m.away === teamId));
+            for (const om of otherMatches) {
+              const omSide = om.home === teamId ? 'home' : 'away';
+              (om.seats[omSide] || []).forEach((uid: string | null, idx: number) => {
+                if (uid === seatUid) Q.upsertMatchSeat(om.id, omSide, idx, null).catch(console.error);
+              });
+            }
+          }
           Q.upsertMatchSeat(matchId, side, seatIdx, seatUid || null).catch(err => console.error('Seat write failed:', err));
 
           // Notification #1: notify the seated player (only if someone else seated them)
@@ -696,7 +707,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }), [uid, role, db.SEASON.forfeitPoints, db.SEASON.id, db.MATCHES, hydrate]);
 
   return (
-    <AppContext.Provider value={{ db: viewDb, viewer, role, authScreen, session, isLoading, signingUp, duesPaid: viewDb.DUES_PAID ?? true, app }}>
+    <AppContext.Provider value={{ db: viewDb, viewer, role, authScreen, session, isLoading, signingUp, duesPaid: viewDb.DUES_PAID ?? false, app }}>
       {children}
     </AppContext.Provider>
   );
