@@ -34,7 +34,7 @@ serve(async (req) => {
     params.append('line_items[0][price_data][currency]', 'usd');
     params.append('line_items[0][price_data][product_data][name]', 'ALMA Season Dues');
     params.append('line_items[0][price_data][product_data][description]', 'Season registration fee');
-    params.append('line_items[0][price_data][unit_amount]', '7500'); // $75.00 in cents
+    params.append('line_items[0][price_data][unit_amount]', '50'); // $0.50 for testing (change to 7500 for production)
     params.append('line_items[0][quantity]', '1');
     params.append('metadata[user_id]', userId);
     params.append('metadata[type]', 'season_dues');
